@@ -13,8 +13,8 @@ Works in Windows Terminal, PowerShell 5.1/7 and the classic CMD console. Colours
 
 ## Option A: prebuilt executable
 
-1. Copy `cs2opt.exe` to a folder of your choice, for example `C:\Tools\cs2opt\`.
-2. Check its hash against the published SHA-256:
+1. Download `cs2opt.exe` from the [latest release](https://github.com/Zazzop/CS2-Competitive-Optimizer/releases/latest) and copy it to a folder of your choice, for example `C:\Tools\cs2opt\`.
+2. Check its hash against `SHA256SUMS.txt` from the same release:
    ```powershell
    Get-FileHash C:\Tools\cs2opt\cs2opt.exe -Algorithm SHA256
    ```
@@ -27,7 +27,7 @@ The executable is not code-signed, so SmartScreen may warn on first run. Verify 
 
 ```powershell
 winget install GoLang.Go          # Go 1.26 or newer
-git clone <repository> CS2-Competitive-Optimizer
+git clone https://github.com/Zazzop/CS2-Competitive-Optimizer.git
 cd CS2-Competitive-Optimizer
 .\build.ps1                       # vet + unit tests + build → bin\cs2opt.exe
 .\build.ps1 -Integration          # additionally run read-only integration tests on this PC

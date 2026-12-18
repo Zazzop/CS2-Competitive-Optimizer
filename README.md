@@ -36,6 +36,12 @@ RAM: 32 GB DDR4-3600 (2 modules)
 
 The banner is illustrative. The tool detects your own hardware, and nothing is hard-coded for any configuration.
 
+## Download
+
+**[Download cs2opt.exe](https://github.com/Zazzop/CS2-Competitive-Optimizer/releases/latest/download/cs2opt.exe)** (Windows 10/11 x64, no installation). All versions and SHA-256 hashes are on the [Releases page](https://github.com/Zazzop/CS2-Competitive-Optimizer/releases).
+
+The executable is not code-signed, so SmartScreen may warn on first run. Verify the hash first; see [INSTALLATION.md](docs/INSTALLATION.md).
+
 ## Quick start
 
 ```powershell
