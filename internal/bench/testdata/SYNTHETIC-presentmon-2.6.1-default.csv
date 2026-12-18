@@ -1,0 +1,7 @@
+Application,ProcessID,SwapChainAddress,PresentRuntime,SyncInterval,PresentFlags,AllowsTearing,PresentMode,TimeInSeconds,MsBetweenSimulationStart,MsBetweenPresents,MsBetweenDisplayChange,MsInPresentAPI,MsRenderPresentLatency,MsUntilDisplayed,CPUStartTimeInSeconds,MsBetweenAppStart,MsCPUBusy,MsCPUWait,MsGPULatency,MsGPUTime,MsGPUBusy,MsGPUWait,MsAnimationError,AnimationTime,MsFlipDelay,MsAllInputToPhotonLatency,MsClickToPhotonLatency
+cs2.exe,4242,0x000001A2B3C4D5E0,DXGI,0,512,1,Hardware: Independent Flip,0.0025,NA,2.50,2.50,0.20,1.10,1.30,0.0000,2.50,2.10,0.40,0.30,1.20,1.10,1.40,0.00,0.0000,0.00,NA,NA
+cs2.exe,4242,0x000001A2B3C4D5E0,DXGI,0,512,1,Hardware: Independent Flip,0.0050,NA,2.60,2.60,0.20,1.10,1.30,0.0025,2.60,2.20,0.40,0.30,1.20,1.10,1.50,0.00,0.0025,0.00,NA,14.20
+cs2.exe,4242,0x000001A2B3C4D5E0,DXGI,0,512,1,Hardware: Independent Flip,0.0075,NA,20.00,20.00,0.20,1.10,1.30,0.0051,20.00,19.50,0.50,0.30,1.20,1.10,18.90,0.00,0.0051,0.00,NA,NA
+cs2.exe,4242,0x000001A2B3C4D5E0,DXGI,0,512,1,Composed: Flip,0.0100,NA,2.40,2.40,0.20,1.10,1.30,0.0251,2.40,2.00,0.40,0.30,1.20,1.10,1.30,0.00,0.0251,0.00,NA,NA
+dwm.exe,1100,0x0000000011112222,DXGI,1,0,0,Composed: Flip,0.0100,NA,16.66,16.66,0.10,0.50,0.60,0.0000,16.66,0.50,16.16,0.10,0.40,0.40,16.26,0.00,0.0000,0.00,NA,NA
+cs2.exe,4242,0x0000000099990000,DXGI,0,0,0,Composed: Copy with GPU GDI,0.0200,NA,30.00,NA,0.20,1.10,1.30,0.0000,30.00,2.00,28.00,0.30,1.20,1.10,28.90,0.00,0.0000,0.00,NA,NA

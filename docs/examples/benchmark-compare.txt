@@ -1,0 +1,12 @@
+
+Compare 20261218-123255-synthetic-before (A) → 20261218-123255-synthetic-after (B)
+──────────────────────────────────────────────────────────────────────────────────
+  METRIC            A      B      DELTA   NOISE BAND  VERDICT
+  ────────────────  ─────  ─────  ──────  ──────────  ───────
+  avg_fps           274.5  302.3  +10.1%  ±3.0%       better
+  p1_fps            211.8  248.9  +17.6%  ±3.0%       better
+  p0.1_fps          64.0   88.2   +37.7%  ±3.0%       better
+  low1_avg_fps      117.6  194.9  +65.7%  ±3.0%       better
+  frametime_std_ms  0.8    0.5    -43.2%  ±10.0%      better
+  spikes_per_min    68.0   20.0   -70.6%  ±10.0%      better
+[i] noise band = max(3%, half-to-half spread inside each capture). Repeat runs (--runs 3) and compare medians before trusting small gains.

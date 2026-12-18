@@ -1,0 +1,951 @@
+[
+  {
+    "id": "game-mode-on",
+    "title": "Game Mode on",
+    "category": "gaming",
+    "class": "A",
+    "profile": "safe",
+    "description": "Ensures Windows Game Mode is enabled (Settings > Gaming > Game Mode). Default is on in Win10 1903+/Win11; this only repairs a disabled state.",
+    "reason": "Game Mode prioritises the foreground game's CPU/GPU scheduling, suppresses Windows Update driver installs and restart notifications while a game runs.",
+    "impact": "Usually no change (already default on). Prevents a user/tool-disabled Game Mode from allowing WU restarts/installs mid-match. Small, not an FPS booster.",
+    "risks": "None known. Historic (2017-2019) stutter reports are obsolete. Value name AutoGameModeEnabled is community-documented (UNVERIFIED on Microsoft Learn).",
+    "hardwareDependent": false,
+    "requiresAdmin": false,
+    "requiresReboot": false,
+    "sources": [
+      "https://support.xbox.com/en-US/help/games-apps/game-setup-and-play/use-game-mode-gaming-on-pc"
+    ],
+    "confidence": "medium",
+    "registry": [
+      {
+        "hive": "HKCU",
+        "path": "Software\\Microsoft\\GameBar",
+        "name": "AutoGameModeEnabled",
+        "type": "DWORD",
+        "value": 1
+      }
+    ]
+  },
+  {
+    "id": "game-dvr-background-recording-off",
+    "title": "Game Bar background recording (Game DVR) off",
+    "category": "gaming",
+    "class": "A",
+    "profile": "safe",
+    "description": "Turns off 'Record what happened' / background capture for the current user. Game Bar itself keeps working (screenshots, manual recording via Win+Alt+R still configurable by user).",
+    "reason": "Background recording keeps a rolling buffer encoded on the GPU's video encoder and holds capture hooks on the game swapchain; this costs GPU/VRAM/disk bandwidth continuously.",
+    "impact": "Measurable only when background recording was actually enabled; then removes encoder load and occasional frame-time spikes. No effect if it was already off.",
+    "risks": "User loses instant-replay clips. Reversible. Value names GameDVR_Enabled/AppCaptureEnabled are community-documented (UNVERIFIED on Microsoft Learn; the cited CSP documents only the AllowGameDVR policy).",
+    "hardwareDependent": false,
+    "requiresAdmin": false,
+    "requiresReboot": false,
+    "sources": [
+      "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-applicationmanagement"
+    ],
+    "confidence": "medium",
+    "registry": [
+      {
+        "hive": "HKCU",
+        "path": "System\\GameConfigStore",
+        "name": "GameDVR_Enabled",
+        "type": "DWORD",
+        "value": 0
+      },
+      {
+        "hive": "HKCU",
+        "path": "Software\\Microsoft\\Windows\\CurrentVersion\\GameDVR",
+        "name": "AppCaptureEnabled",
+        "type": "DWORD",
+        "value": 0
+      }
+    ]
+  },
+  {
+    "id": "game-dvr-policy-off",
+    "title": "Game recording and broadcasting disabled by policy",
+    "category": "gaming",
+    "class": "B",
+    "profile": "moderate",
+    "description": "Machine policy ApplicationManagement/AllowGameDVR=0: disables Windows game recording and broadcasting for all users so it cannot be re-enabled by updates/Xbox app.",
+    "reason": "Same mechanism as the per-user toggle, enforced machine-wide; Settings shows 'managed by your organization'.",
+    "impact": "Same as per-user toggle; only adds enforcement.",
+    "risks": "Disables all Game Bar capture (clips, screenshots via Game Bar) for every user; users who stream/clip with Game Bar lose it. Does not affect Xbox Identity/Gaming Services, Store or Game Pass.",
+    "hardwareDependent": false,
+    "requiresAdmin": true,
+    "requiresReboot": false,
+    "sources": [
+      "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-applicationmanagement"
+    ],
+    "confidence": "high",
+    "registry": [
+      {
+        "hive": "HKLM",
+        "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\GameDVR",
+        "name": "AllowGameDVR",
+        "type": "DWORD",
+        "value": 0
+      }
+    ]
+  },
+  {
+    "id": "windowed-game-optimizations-on",
+    "title": "Optimizations for windowed games (flip-model upgrade) on",
+    "category": "gaming",
+    "class": "B",
+    "profile": "safe",
+    "description": "COMPUTED: merge token \"SwapEffectUpgradeEnable=1;\" into the existing semicolon-separated string (replace an existing SwapEffectUpgradeEnable=x token, keep all other tokens such as VRROptimizeEnable/AutoHDREnable); if the value is absent create it with just this token. Windows 11 Settings > Display > Graphics > 'Optimizations for windowed games'. CS2 on Windows renders with DirectX 11 by default, which this feature covers.",
+    "reason": "DWM upgrades legacy blt-model DX10/11 swapchains in windowed/borderless mode to flip model, reducing presentation latency and enabling VRR in windowed mode.",
+    "impact": "Real latency benefit only when CS2 runs in 'Fullscreen Windowed'/'Windowed'. No effect in exclusive fullscreen or with -vulkan. Windows 11 only.",
+    "risks": "DirectXUserGlobalSettings is a single semicolon-separated string that also stores other flags (e.g. VRROptimizeEnable, AutoHDREnable): the implementer must MERGE the token SwapEffectUpgradeEnable=1 into the existing string, not overwrite it. Backup must store the full original string or its absence.",
+    "hardwareDependent": false,
+    "requiresAdmin": false,
+    "requiresReboot": false,
+    "sources": [
+      "https://support.microsoft.com/en-us/windows/optimizations-for-windowed-games-in-windows-11-3f006843-2c7e-4ed0-9a5e-f9389e535952"
+    ],
+    "confidence": "medium",
+    "registry": [
+      {
+        "hive": "HKCU",
+        "path": "Software\\Microsoft\\DirectX\\UserGpuPreferences",
+        "name": "DirectXUserGlobalSettings",
+        "type": "SZ",
+        "value": "SwapEffectUpgradeEnable=1;"
+      }
+    ]
+  },
+  {
+    "id": "gamebar-controller-button-off",
+    "title": "Xbox controller Guide button does not open Game Bar",
+    "category": "ui",
+    "class": "C",
+    "profile": "safe",
+    "description": "Stops the Xbox/Guide button from popping the Game Bar overlay.",
+    "reason": "Prevents an overlay from stealing focus mid-game for controller users.",
+    "impact": "QoL only; no performance effect.",
+    "risks": "None. Value name UseNexusForGameBarEnabled is community-documented (UNVERIFIED on Microsoft Learn).",
+    "hardwareDependent": false,
+    "requiresAdmin": false,
+    "requiresReboot": false,
+    "sources": [
+      "https://support.xbox.com/en-US/help/games-apps/game-setup-and-play/use-game-mode-gaming-on-pc"
+    ],
+    "confidence": "low",
+    "registry": [
+      {
+        "hive": "HKCU",
+        "path": "Software\\Microsoft\\GameBar",
+        "name": "UseNexusForGameBarEnabled",
+        "type": "DWORD",
+        "value": 0
+      }
+    ]
+  },
+  {
+    "id": "mouse-acceleration-off",
+    "title": "Enhance pointer precision (mouse acceleration) off",
+    "category": "input",
+    "class": "B",
+    "profile": "safe",
+    "description": "Sets MouseSpeed/MouseThreshold1/MouseThreshold2 to \"0\" (REG_SZ). Apply live with SystemParametersInfo(SPI_SETMOUSE, 0, &[3]int32{0,0,0}, SPIF_UPDATEINIFILE|SPIF_SENDCHANGE) instead of only writing the registry (registry alone takes effect at next sign-in).",
+    "reason": "Windows pointer ballistics scale cursor movement by velocity; disabling gives 1:1 cursor mapping on desktop.",
+    "impact": "No effect on in-game aim: CS2 reads raw input (WM_INPUT), which is pre-ballistics. Affects desktop, Steam overlay and any game UI that uses the OS cursor. Honest: consistency/QoL, not an aim fix.",
+    "risks": "Users used to acceleration on desktop may find the cursor slow; reversible.",
+    "hardwareDependent": false,
+    "requiresAdmin": false,
+    "requiresReboot": false,
+    "sources": [
+      "https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-systemparametersinfow",
+      "https://learn.microsoft.com/en-us/windows/win32/inputdev/about-raw-input"
+    ],
+    "confidence": "high",
+    "registry": [
+      {
+        "hive": "HKCU",
+        "path": "Control Panel\\Mouse",
+        "name": "MouseSpeed",
+        "type": "SZ",
+        "value": "0"
+      },
+      {
+        "hive": "HKCU",
+        "path": "Control Panel\\Mouse",
+        "name": "MouseThreshold1",
+        "type": "SZ",
+        "value": "0"
+      },
+      {
+        "hive": "HKCU",
+        "path": "Control Panel\\Mouse",
+        "name": "MouseThreshold2",
+        "type": "SZ",
+        "value": "0"
+      }
+    ]
+  },
+  {
+    "id": "sticky-keys-hotkey-off",
+    "title": "Sticky Keys shortcut (Shift x5) off",
+    "category": "input",
+    "class": "A",
+    "profile": "safe",
+    "description": "COMPUTED: clear bit 0x4 (SKF_HOTKEYACTIVE) of the current value; apply only if the current value is absent or equals the Windows default \"510\", otherwise skip and report (user has customised Sticky Keys, e.g. bit 0x1 = feature ON). Listed value 506 = 510 & ~0x4. Clears SKF_HOTKEYACTIVE (0x4) from the default 510 -> 506 so pressing Shift five times no longer opens the Sticky Keys prompt. Sticky Keys itself stays available in Settings. Apply live via SPI_SETSTICKYKEYS.",
+    "reason": "The prompt is a modal dialog that steals focus and alt-tabs out of a fullscreen game; Shift is the CS2 walk key and gets tapped repeatedly.",
+    "impact": "Removes a real, common mid-round interruption. No FPS effect.",
+    "risks": "Users who rely on the accessibility shortcut lose it (feature remains in Settings > Accessibility). Restore old string exactly.",
+    "hardwareDependent": false,
+    "requiresAdmin": false,
+    "requiresReboot": false,
+    "sources": [
+      "https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-stickykeys"
+    ],
+    "confidence": "high",
+    "registry": [
+      {
+        "hive": "HKCU",
+        "path": "Control Panel\\Accessibility\\StickyKeys",
+        "name": "Flags",
+        "type": "SZ",
+        "value": "506"
+      }
+    ]
+  },
+  {
+    "id": "filter-keys-hotkey-off",
+    "title": "Filter Keys shortcut (hold right Shift 8s) off",
+    "category": "input",
+    "class": "A",
+    "profile": "safe",
+    "description": "COMPUTED: clear bit 0x4 (FKF_HOTKEYACTIVE) of the current value; apply only if the current value is absent or equals the Windows default \"126\", otherwise skip and report. Listed value 122 = 126 & ~0x4. Clears FKF_HOTKEYACTIVE (0x4) from the default 126 -> 122. Apply live via SPI_SETFILTERKEYS.",
+    "reason": "Holding Shift (walk) for 8 s triggers the Filter Keys prompt; if accepted, key repeat/acceptance delays are introduced.",
+    "impact": "Removes an interruption and an accidental input-delay trap. No FPS effect.",
+    "risks": "Accessibility shortcut lost; feature remains in Settings.",
+    "hardwareDependent": false,
+    "requiresAdmin": false,
+    "requiresReboot": false,
+    "sources": [
+      "https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-filterkeys"
+    ],
+    "confidence": "high",
+    "registry": [
+      {
+        "hive": "HKCU",
+        "path": "Control Panel\\Accessibility\\Keyboard Response",
+        "name": "Flags",
+        "type": "SZ",
+        "value": "122"
+      }
+    ]
+  },
+  {
+    "id": "toggle-keys-hotkey-off",
+    "title": "Toggle Keys shortcut (hold Num Lock 5s) off",
+    "category": "input",
+    "class": "C",
+    "profile": "safe",
+    "description": "COMPUTED: clear bit 0x4 (TKF_HOTKEYACTIVE) of the current value; apply only if the current value is absent or equals the Windows default \"62\", otherwise skip and report. Listed value 58 = 62 & ~0x4. Clears TKF_HOTKEYACTIVE (0x4) from the default 62 -> 58. Apply live via SPI_SETTOGGLEKEYS.",
+    "reason": "Prevents an accessibility prompt; Num Lock is rarely held in CS2, so mostly cosmetic.",
+    "impact": "QoL only.",
+    "risks": "Accessibility shortcut lost.",
+    "hardwareDependent": false,
+    "requiresAdmin": false,
+    "requiresReboot": false,
+    "sources": [
+      "https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-togglekeys"
+    ],
+    "confidence": "high",
+    "registry": [
+      {
+        "hive": "HKCU",
+        "path": "Control Panel\\Accessibility\\ToggleKeys",
+        "name": "Flags",
+        "type": "SZ",
+        "value": "58"
+      }
+    ]
+  },
+  {
+    "id": "transparency-effects-off",
+    "title": "Transparency effects off",
+    "category": "ui",
+    "class": "C",
+    "profile": "advanced",
+    "description": "Disables acrylic/mica transparency in taskbar, Start and Settings.",
+    "reason": "DWM blur costs a little GPU on the desktop. In fullscreen/independent-flip CS2 the DWM does not composite the game, so there is nothing to gain in-game.",
+    "impact": "Placebo for CS2 FPS on any modern GPU; may help very weak iGPUs on the desktop only.",
+    "risks": "Cosmetic change only. Value name EnableTransparency is community-documented (UNVERIFIED on Microsoft Learn).",
+    "hardwareDependent": false,
+    "requiresAdmin": false,
+    "requiresReboot": false,
+    "sources": [
+      "https://devblogs.microsoft.com/directx/demystifying-full-screen-optimizations/"
+    ],
+    "confidence": "medium",
+    "registry": [
+      {
+        "hive": "HKCU",
+        "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+        "name": "EnableTransparency",
+        "type": "DWORD",
+        "value": 0
+      }
+    ]
+  },
+  {
+    "id": "background-store-apps-deny",
+    "title": "Store (UWP) apps may not run in background",
+    "category": "background",
+    "class": "B",
+    "profile": "moderate",
+    "description": "Policy Privacy/LetAppsRunInBackground = 2 (Force deny) for packaged apps. Does NOT affect Win32 programs (Discord, Steam, launchers) - those are handled by the startup manager.",
+    "reason": "Stops packaged apps from running background tasks/triggers, reducing idle wakeups and memory use.",
+    "impact": "Small; mostly memory/wakeups on low-RAM systems. Not an FPS tweak on typical gaming PCs.",
+    "risks": "Microsoft warns communication apps lose notifications/sync (Phone Link, Mail, new Teams/Outlook, WhatsApp Store app). Setting shows 'managed by your organization'.",
+    "hardwareDependent": false,
+    "requiresAdmin": true,
+    "requiresReboot": false,
+    "sources": [
+      "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-privacy"
+    ],
+    "confidence": "high",
+    "registry": [
+      {
+        "hive": "HKLM",
+        "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\AppPrivacy",
+        "name": "LetAppsRunInBackground",
+        "type": "DWORD",
+        "value": 2
+      }
+    ]
+  },
+  {
+    "id": "edge-startup-boost-off",
+    "title": "Microsoft Edge Startup Boost off",
+    "category": "background",
+    "class": "B",
+    "profile": "safe",
+    "description": "Edge policy StartupBoostEnabled=0: Edge no longer pre-launches hidden processes at sign-in.",
+    "reason": "Startup Boost keeps several msedge.exe processes resident from logon even if Edge is never opened.",
+    "impact": "Frees some RAM and removes idle background processes; no direct FPS effect except on RAM-constrained systems.",
+    "risks": "Edge cold-starts slightly slower. Edge shows 'managed by your organization'.",
+    "hardwareDependent": false,
+    "requiresAdmin": true,
+    "requiresReboot": false,
+    "sources": [
+      "https://learn.microsoft.com/en-us/deployedge/microsoft-edge-browser-policies/startupboostenabled"
+    ],
+    "confidence": "high",
+    "registry": [
+      {
+        "hive": "HKLM",
+        "path": "SOFTWARE\\Policies\\Microsoft\\Edge",
+        "name": "StartupBoostEnabled",
+        "type": "DWORD",
+        "value": 0
+      }
+    ]
+  },
+  {
+    "id": "edge-background-mode-off",
+    "title": "Microsoft Edge background mode off",
+    "category": "background",
+    "class": "B",
+    "profile": "safe",
+    "description": "Edge policy BackgroundModeEnabled=0: Edge processes exit when the last window closes.",
+    "reason": "Background mode keeps Edge (and its extensions/web notifications) running after the window is closed.",
+    "impact": "Frees RAM/CPU wakeups after closing Edge; small.",
+    "risks": "Edge extensions/web push notifications do not run while Edge is closed.",
+    "hardwareDependent": false,
+    "requiresAdmin": true,
+    "requiresReboot": false,
+    "sources": [
+      "https://learn.microsoft.com/en-us/deployedge/microsoft-edge-browser-policies/backgroundmodeenabled"
+    ],
+    "confidence": "high",
+    "registry": [
+      {
+        "hive": "HKLM",
+        "path": "SOFTWARE\\Policies\\Microsoft\\Edge",
+        "name": "BackgroundModeEnabled",
+        "type": "DWORD",
+        "value": 0
+      }
+    ]
+  },
+  {
+    "id": "widgets-news-off",
+    "title": "Widgets (Win11) / News and interests (Win10) off",
+    "category": "background",
+    "class": "B",
+    "profile": "safe",
+    "description": "Policy NewsAndInterests/AllowNewsAndInterests=0 (Windows 11 Widgets board) and EnableFeeds=0 (Windows 10 taskbar News and interests). Dsh\\AllowNewsAndInterests verified on the NewsAndInterests CSP page; EnableFeeds from the manage-connections page. Use the policy, not HKCU\\...\\Explorer\\Advanced\\TaskbarDa, which is write-protected on current Win11 builds (UNVERIFIED: UCPD driver).",
+    "reason": "Widgets host (WebView2-based) runs and refreshes network content in the background.",
+    "impact": "Small RAM/network/background CPU savings; no direct FPS effect.",
+    "risks": "Widgets board unavailable until restored.",
+    "hardwareDependent": false,
+    "requiresAdmin": true,
+    "requiresReboot": false,
+    "sources": [
+      "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-newsandinterests",
+      "https://learn.microsoft.com/en-us/windows/privacy/manage-connections-from-windows-operating-system-components-to-microsoft-services"
+    ],
+    "confidence": "high",
+    "registry": [
+      {
+        "hive": "HKLM",
+        "path": "SOFTWARE\\Policies\\Microsoft\\Dsh",
+        "name": "AllowNewsAndInterests",
+        "type": "DWORD",
+        "value": 0
+      },
+      {
+        "hive": "HKLM",
+        "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Feeds",
+        "name": "EnableFeeds",
+        "type": "DWORD",
+        "value": 0
+      }
+    ]
+  },
+  {
+    "id": "copilot-legacy-sidebar-off",
+    "title": "Legacy Windows Copilot sidebar off (deprecated policy)",
+    "category": "privacy-telemetry",
+    "class": "C",
+    "profile": "safe",
+    "description": "User policy TurnOffWindowsCopilot=1. Microsoft marks it deprecated and states it does NOT cover the new Copilot app; remove the app via the Appx module (Microsoft.Copilot, Store ID 9NHT9RB2F4HD) if wanted.",
+    "reason": "Hides the old Copilot pane/taskbar button on builds that still have it.",
+    "impact": "None on performance. Privacy/declutter only; may be a no-op on current builds.",
+    "risks": "None.",
+    "hardwareDependent": false,
+    "requiresAdmin": false,
+    "requiresReboot": false,
+    "sources": [
+      "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-windowsai"
+    ],
+    "confidence": "low",
+    "registry": [
+      {
+        "hive": "HKCU",
+        "path": "Software\\Policies\\Microsoft\\Windows\\WindowsCopilot",
+        "name": "TurnOffWindowsCopilot",
+        "type": "DWORD",
+        "value": 1
+      }
+    ]
+  },
+  {
+    "id": "recall-snapshots-off",
+    "title": "Recall: do not save screen snapshots",
+    "category": "privacy-telemetry",
+    "class": "C",
+    "profile": "safe",
+    "description": "Policy WindowsAI/DisableAIDataAnalysis=1 (device + user). Only relevant on Copilot+ PCs with Recall. Deliberately does NOT use AllowRecallEnablement=0, which removes the Recall component and deletes snapshots (not reversible by restoring the value).",
+    "reason": "Recall periodically captures and indexes the screen using NPU/CPU and disk.",
+    "impact": "On Copilot+ PCs with Recall enabled: removes periodic capture/indexing work and disk writes during play. Elsewhere: no-op. Privacy win.",
+    "risks": "Enabling the policy deletes previously saved snapshots (documented). Requires Win11 24H2 + KB5055627.",
+    "hardwareDependent": true,
+    "requiresAdmin": true,
+    "requiresReboot": false,
+    "sources": [
+      "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-windowsai",
+      "https://learn.microsoft.com/en-us/windows/client-management/manage-recall"
+    ],
+    "confidence": "high",
+    "registry": [
+      {
+        "hive": "HKLM",
+        "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI",
+        "name": "DisableAIDataAnalysis",
+        "type": "DWORD",
+        "value": 1
+      },
+      {
+        "hive": "HKCU",
+        "path": "Software\\Policies\\Microsoft\\Windows\\WindowsAI",
+        "name": "DisableAIDataAnalysis",
+        "type": "DWORD",
+        "value": 1
+      }
+    ]
+  },
+  {
+    "id": "telemetry-required-only",
+    "title": "Diagnostic data: Required only (policy)",
+    "category": "privacy-telemetry",
+    "class": "C",
+    "profile": "moderate",
+    "description": "Policy System/AllowTelemetry=1 (Required). Value 0 is honoured only on Enterprise/Education/Server; on Home/Pro it is equivalent to 1, so 1 is the honest generic value.",
+    "reason": "Limits diagnostic data to the required level and locks the 'Optional diagnostic data' toggle.",
+    "impact": "Privacy only. No measurable FPS/latency gain (Connected User Experiences and Telemetry still runs).",
+    "risks": "Settings shows 'Some settings are managed by your organization'. Some Insider/Feedback features require optional data.",
+    "hardwareDependent": false,
+    "requiresAdmin": true,
+    "requiresReboot": false,
+    "sources": [
+      "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-system"
+    ],
+    "confidence": "high",
+    "registry": [
+      {
+        "hive": "HKLM",
+        "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection",
+        "name": "AllowTelemetry",
+        "type": "DWORD",
+        "value": 1
+      }
+    ]
+  },
+  {
+    "id": "feedback-notifications-off",
+    "title": "Feedback (SIUF) prompts off",
+    "category": "privacy-telemetry",
+    "class": "C",
+    "profile": "safe",
+    "description": "Policy Experience/DoNotShowFeedbackNotifications=1.",
+    "reason": "Stops 'How likely are you to recommend Windows' style prompts that can pop over a game.",
+    "impact": "QoL/privacy; no performance effect.",
+    "risks": "None.",
+    "hardwareDependent": false,
+    "requiresAdmin": true,
+    "requiresReboot": false,
+    "sources": [
+      "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-experience"
+    ],
+    "confidence": "high",
+    "registry": [
+      {
+        "hive": "HKLM",
+        "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection",
+        "name": "DoNotShowFeedbackNotifications",
+        "type": "DWORD",
+        "value": 1
+      }
+    ]
+  },
+  {
+    "id": "advertising-id-off",
+    "title": "Advertising ID off",
+    "category": "privacy-telemetry",
+    "class": "C",
+    "profile": "safe",
+    "description": "Policy Privacy/DisableAdvertisingId: HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\AdvertisingInfo DisabledByGroupPolicy=1 (machine-wide, documented). Per-user equivalent (Settings toggle) is HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\AdvertisingInfo Enabled=0.",
+    "reason": "Disables the per-user advertising identifier exposed to apps.",
+    "impact": "Privacy only.",
+    "risks": "None.",
+    "hardwareDependent": false,
+    "requiresAdmin": true,
+    "requiresReboot": false,
+    "sources": [
+      "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-privacy",
+      "https://learn.microsoft.com/en-us/windows/privacy/manage-connections-from-windows-operating-system-components-to-microsoft-services"
+    ],
+    "confidence": "high",
+    "registry": [
+      {
+        "hive": "HKLM",
+        "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\AdvertisingInfo",
+        "name": "DisabledByGroupPolicy",
+        "type": "DWORD",
+        "value": 1
+      }
+    ]
+  },
+  {
+    "id": "tailored-experiences-off",
+    "title": "Tailored experiences with diagnostic data off",
+    "category": "privacy-telemetry",
+    "class": "C",
+    "profile": "safe",
+    "description": "User policy DisableTailoredExperiencesWithDiagnosticData=1.",
+    "reason": "Stops Microsoft using diagnostic data for personalised tips/ads/recommendations.",
+    "impact": "Privacy only.",
+    "risks": "None.",
+    "hardwareDependent": false,
+    "requiresAdmin": false,
+    "requiresReboot": false,
+    "sources": [
+      "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-experience",
+      "https://learn.microsoft.com/en-us/windows/privacy/manage-connections-from-windows-operating-system-components-to-microsoft-services"
+    ],
+    "confidence": "high",
+    "registry": [
+      {
+        "hive": "HKCU",
+        "path": "Software\\Policies\\Microsoft\\Windows\\CloudContent",
+        "name": "DisableTailoredExperiencesWithDiagnosticData",
+        "type": "DWORD",
+        "value": 1
+      }
+    ]
+  },
+  {
+    "id": "activity-history-off",
+    "title": "Activity history publish/upload off",
+    "category": "privacy-telemetry",
+    "class": "C",
+    "profile": "safe",
+    "description": "Policies Privacy/PublishUserActivities=0 and UploadUserActivities=0.",
+    "reason": "Stops the OS/apps from recording and uploading user activity (timeline).",
+    "impact": "Privacy only; negligible background I/O reduction.",
+    "risks": "Activity-based resume features unavailable.",
+    "hardwareDependent": false,
+    "requiresAdmin": true,
+    "requiresReboot": false,
+    "sources": [
+      "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-privacy"
+    ],
+    "confidence": "high",
+    "registry": [
+      {
+        "hive": "HKLM",
+        "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\System",
+        "name": "PublishUserActivities",
+        "type": "DWORD",
+        "value": 0
+      },
+      {
+        "hive": "HKLM",
+        "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\System",
+        "name": "UploadUserActivities",
+        "type": "DWORD",
+        "value": 0
+      }
+    ]
+  },
+  {
+    "id": "ceip-off",
+    "title": "Customer Experience Improvement Program off (policy)",
+    "category": "privacy-telemetry",
+    "class": "C",
+    "profile": "safe",
+    "description": "Legacy CEIP/SQM policy CEIPEnable=0. Pair with disabling the CEIP scheduled tasks (Consolidator, UsbCeip).",
+    "reason": "Stops the legacy SQM client data collection.",
+    "impact": "Privacy; removes periodic scheduled-task wakeups. No FPS effect.",
+    "risks": "None known. Value name CEIPEnable (ICM.admx) is UNVERIFIED on Microsoft Learn; harmless if ignored.",
+    "hardwareDependent": false,
+    "requiresAdmin": true,
+    "requiresReboot": false,
+    "sources": [
+      "https://learn.microsoft.com/en-us/windows/privacy/manage-connections-from-windows-operating-system-components-to-microsoft-services"
+    ],
+    "confidence": "low",
+    "registry": [
+      {
+        "hive": "HKLM",
+        "path": "SOFTWARE\\Policies\\Microsoft\\SQMClient\\Windows",
+        "name": "CEIPEnable",
+        "type": "DWORD",
+        "value": 0
+      }
+    ]
+  },
+  {
+    "id": "app-compat-telemetry-off",
+    "title": "Application Telemetry (AIT) off",
+    "category": "privacy-telemetry",
+    "class": "C",
+    "profile": "moderate",
+    "description": "ADMX 'Turn off Application Telemetry' (AppCompat\\AITEnable=0). Does NOT disable the Program Compatibility Assistant or the compatibility engine.",
+    "reason": "Stops the Application Impact Telemetry agent that tracks app usage for compatibility data.",
+    "impact": "Privacy; tiny background reduction.",
+    "risks": "Low; compatibility telemetry not sent. Value name AITEnable (AppCompat.admx) is UNVERIFIED on Microsoft Learn.",
+    "hardwareDependent": false,
+    "requiresAdmin": true,
+    "requiresReboot": false,
+    "sources": [
+      "https://learn.microsoft.com/en-us/windows/privacy/manage-connections-from-windows-operating-system-components-to-microsoft-services"
+    ],
+    "confidence": "low",
+    "registry": [
+      {
+        "hive": "HKLM",
+        "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\AppCompat",
+        "name": "AITEnable",
+        "type": "DWORD",
+        "value": 0
+      }
+    ]
+  },
+  {
+    "id": "start-web-search-off",
+    "title": "Web results in Start/taskbar search off",
+    "category": "privacy-telemetry",
+    "class": "C",
+    "profile": "moderate",
+    "description": "User policy DisableSearchBoxSuggestions=1 (Explorer). Removes Bing web results from Start search.",
+    "reason": "Search queries are no longer sent to Bing; local search only.",
+    "impact": "Privacy/QoL; faster local Start search. No in-game effect.",
+    "risks": "On some builds also hides recent search entries. Requires Explorer restart/sign-out. DisableSearchBoxSuggestions comes from the WindowsExplorer ADMX and is not on the cited page (UNVERIFIED value name); Microsoft documents the older Windows Search policies DisableWebSearch/ConnectedSearchUseWeb, which are not effective on current Win11 builds (UNVERIFIED).",
+    "hardwareDependent": false,
+    "requiresAdmin": false,
+    "requiresReboot": true,
+    "sources": [
+      "https://learn.microsoft.com/en-us/windows/privacy/manage-connections-from-windows-operating-system-components-to-microsoft-services"
+    ],
+    "confidence": "low",
+    "registry": [
+      {
+        "hive": "HKCU",
+        "path": "Software\\Policies\\Microsoft\\Windows\\Explorer",
+        "name": "DisableSearchBoxSuggestions",
+        "type": "DWORD",
+        "value": 1
+      }
+    ]
+  },
+  {
+    "id": "suggested-content-autoinstall-off",
+    "title": "Promoted app auto-install and suggestions off",
+    "category": "background",
+    "class": "C",
+    "profile": "safe",
+    "description": "ContentDeliveryManager per-user values: no silent install of promoted apps, no Start suggestions, no tips, no Settings suggested content. Use these instead of the CloudContent policies, which are Enterprise/Education-only (DisableWindowsConsumerFeatures, DisableSoftLanding).",
+    "reason": "Stops Windows from silently installing promoted Store apps/games that then run updates in background.",
+    "impact": "Prevents future bloat; no direct FPS effect.",
+    "risks": "ContentDeliveryManager value names are community-documented (UNVERIFIED on Microsoft Learn; the cited pages document only the Enterprise/Education CloudContent policies). Harmless if ignored by a build.",
+    "hardwareDependent": false,
+    "requiresAdmin": false,
+    "requiresReboot": false,
+    "sources": [
+      "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-experience",
+      "https://learn.microsoft.com/en-us/windows/privacy/manage-connections-from-windows-operating-system-components-to-microsoft-services"
+    ],
+    "confidence": "low",
+    "registry": [
+      {
+        "hive": "HKCU",
+        "path": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "name": "SilentInstalledAppsEnabled",
+        "type": "DWORD",
+        "value": 0
+      },
+      {
+        "hive": "HKCU",
+        "path": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "name": "SystemPaneSuggestionsEnabled",
+        "type": "DWORD",
+        "value": 0
+      },
+      {
+        "hive": "HKCU",
+        "path": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "name": "SubscribedContent-338388Enabled",
+        "type": "DWORD",
+        "value": 0
+      },
+      {
+        "hive": "HKCU",
+        "path": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "name": "SubscribedContent-338389Enabled",
+        "type": "DWORD",
+        "value": 0
+      },
+      {
+        "hive": "HKCU",
+        "path": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "name": "SubscribedContent-353694Enabled",
+        "type": "DWORD",
+        "value": 0
+      },
+      {
+        "hive": "HKCU",
+        "path": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "name": "SubscribedContent-353696Enabled",
+        "type": "DWORD",
+        "value": 0
+      }
+    ]
+  },
+  {
+    "id": "toast-notifications-off",
+    "title": "All toast notifications off",
+    "category": "ui",
+    "class": "C",
+    "profile": "advanced",
+    "description": "Master notifications switch (Settings > System > Notifications). Prefer telling the user to enable 'Turn on do not disturb automatically > When playing a game' (Win11, default on) which is stored in an opaque CloudStore blob and is not registry-settable.",
+    "reason": "Toasts can draw over borderless-windowed games and play sounds.",
+    "impact": "QoL only. Exclusive-fullscreen games already suppress most toasts.",
+    "risks": "User misses all app notifications (Discord, mail, security toasts from apps). Windows Security alerts still appear in Security Center. Value name ToastEnabled is community-documented (UNVERIFIED on Microsoft Learn).",
+    "hardwareDependent": false,
+    "requiresAdmin": false,
+    "requiresReboot": false,
+    "sources": [
+      "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-notifications"
+    ],
+    "confidence": "low",
+    "registry": [
+      {
+        "hive": "HKCU",
+        "path": "Software\\Microsoft\\Windows\\CurrentVersion\\PushNotifications",
+        "name": "ToastEnabled",
+        "type": "DWORD",
+        "value": 0
+      }
+    ]
+  },
+  {
+    "id": "delivery-optimization-no-peering",
+    "title": "Delivery Optimization: HTTP only, no peering",
+    "category": "network",
+    "class": "B",
+    "profile": "moderate",
+    "description": "Policy DODownloadMode=0 (HTTP only, no peering). Windows Update keeps working; only P2P sharing of update content with other PCs stops.",
+    "reason": "With peering (mode 1 LAN default, 3 Internet) the PC may upload update content to peers, consuming upstream bandwidth.",
+    "impact": "Only matters on shared/slow upstream links when peering was active; can remove background upload during play. Often zero.",
+    "risks": "Slightly more WAN download in multi-PC homes. Not a WU disable.",
+    "hardwareDependent": false,
+    "requiresAdmin": true,
+    "requiresReboot": false,
+    "sources": [
+      "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-deliveryoptimization",
+      "https://learn.microsoft.com/en-us/windows/deployment/do/waas-delivery-optimization-reference"
+    ],
+    "confidence": "high",
+    "registry": [
+      {
+        "hive": "HKLM",
+        "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization",
+        "name": "DODownloadMode",
+        "type": "DWORD",
+        "value": 0
+      }
+    ]
+  },
+  {
+    "id": "wu-exclude-drivers",
+    "title": "Do not include drivers with Windows quality updates",
+    "category": "background",
+    "class": "B",
+    "profile": "moderate",
+    "description": "Policy Update/ExcludeWUDriversInQualityUpdate=1. Windows Update stays fully enabled for security/quality updates; only driver packages are excluded.",
+    "reason": "Prevents WU from replacing a known-good GPU/chipset driver with an older or OEM-branded one (a common cause of sudden CS2 regressions).",
+    "impact": "Stability/predictability of the GPU driver; no FPS gain by itself.",
+    "risks": "User becomes responsible for driver updates (GPU, chipset, Wi-Fi, firmware). Recommend only for users who install GPU drivers manually.",
+    "hardwareDependent": false,
+    "requiresAdmin": true,
+    "requiresReboot": false,
+    "sources": [
+      "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-update"
+    ],
+    "confidence": "high",
+    "registry": [
+      {
+        "hive": "HKLM",
+        "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate",
+        "name": "ExcludeWUDriversInQualityUpdate",
+        "type": "DWORD",
+        "value": 1
+      }
+    ]
+  },
+  {
+    "id": "power-throttling-off",
+    "title": "Power Throttling (EcoQoS) off system-wide",
+    "category": "power",
+    "class": "C",
+    "profile": "advanced",
+    "description": "Undocumented key PowerThrottlingOff=1 disables the OS power-throttling (EcoQoS) heuristics for background processes.",
+    "reason": "Power throttling only applies to background/minimised work; the foreground CS2 process is not throttled. On hybrid CPUs (Intel 12th gen+) EcoQoS steers background threads to E-cores, so disabling it can push background work onto P-cores that CS2 wants.",
+    "impact": "No documented benefit for the foreground game; potential harm on hybrid CPUs and battery life on laptops. Keep only for diagnosing a specific throttling issue.",
+    "risks": "Higher power draw/heat on laptops; possibly worse CS2 frame times on hybrid CPUs. Undocumented key.",
+    "hardwareDependent": true,
+    "requiresAdmin": true,
+    "requiresReboot": true,
+    "sources": [
+      "https://learn.microsoft.com/en-us/windows/win32/procthread/quality-of-service",
+      "https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-setprocessinformation"
+    ],
+    "confidence": "low",
+    "registry": [
+      {
+        "hive": "HKLM",
+        "path": "SYSTEM\\CurrentControlSet\\Control\\Power\\PowerThrottling",
+        "name": "PowerThrottlingOff",
+        "type": "DWORD",
+        "value": 1
+      }
+    ]
+  },
+  {
+    "id": "mmcss-system-responsiveness-10",
+    "title": "MMCSS SystemResponsiveness = 10",
+    "category": "gaming",
+    "class": "C",
+    "profile": "advanced",
+    "description": "Lowers the CPU share reserved for low-priority tasks under MMCSS from 20% to 10%. Microsoft documents that values below 10 are clamped to 20 - the popular value 0 is therefore identical to the default; 10 is the lowest effective value.",
+    "reason": "Only affects threads registered with MMCSS (AvSetMmThreadCharacteristics, mostly audio stacks). CS2 game/render threads are not known to register with MMCSS (UNVERIFIED).",
+    "impact": "Placebo for CS2 FPS/latency per available evidence. Listed so the tool can show users the documented clamp.",
+    "risks": "Low; reversible. Background tasks get less guaranteed CPU while MMCSS clients are active.",
+    "hardwareDependent": false,
+    "requiresAdmin": true,
+    "requiresReboot": true,
+    "sources": [
+      "https://learn.microsoft.com/en-us/windows/win32/procthread/multimedia-class-scheduler-service"
+    ],
+    "confidence": "high",
+    "registry": [
+      {
+        "hive": "HKLM",
+        "path": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile",
+        "name": "SystemResponsiveness",
+        "type": "DWORD",
+        "value": 10
+      }
+    ]
+  },
+  {
+    "id": "global-timer-resolution-requests",
+    "title": "Restore global timer resolution requests (Win11)",
+    "category": "gaming",
+    "class": "E",
+    "profile": "advanced",
+    "description": "Kernel\\GlobalTimerResolutionRequests=1 makes timeBeginPeriod requests system-wide again (pre-2004 behaviour). Since Win10 2004 the resolution is per-process, and since Win11 occluded/minimised windows lose their high-resolution guarantee.",
+    "reason": "Games that need a fine timer request it themselves while foreground (whether CS2 does is UNVERIFIED - measure with powercfg /energy or a NtQueryTimerResolution probe); making requests global only matters if a game relies on another process's request or runs minimised/occluded.",
+    "impact": "Expected no benefit for a focused CS2 window. Higher idle power consumption (laptops). Undocumented value; community-sourced.",
+    "risks": "Increased power draw/heat; any process's 0.5 ms request becomes global. Reboot required.",
+    "hardwareDependent": false,
+    "requiresAdmin": true,
+    "requiresReboot": true,
+    "sources": [
+      "https://learn.microsoft.com/en-us/windows/win32/api/timeapi/nf-timeapi-timebeginperiod"
+    ],
+    "confidence": "low",
+    "registry": [
+      {
+        "hive": "HKLM",
+        "path": "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\kernel",
+        "name": "GlobalTimerResolutionRequests",
+        "type": "DWORD",
+        "value": 1
+      }
+    ]
+  },
+  {
+    "id": "windows-error-reporting-off",
+    "title": "Windows Error Reporting off (policy)",
+    "category": "privacy-telemetry",
+    "class": "C",
+    "profile": "advanced",
+    "description": "ADMX 'Disable Windows Error Reporting' (Disabled=1). Does not affect CS2's own crash handler/minidumps.",
+    "reason": "Stops WER from collecting and uploading crash/hang reports (WerFault, queue processing).",
+    "impact": "Privacy; avoids WerFault activity after app crashes. No FPS gain.",
+    "risks": "Loses crash diagnostics and Microsoft-side solutions; makes troubleshooting harder. Prefer leaving on.",
+    "hardwareDependent": false,
+    "requiresAdmin": true,
+    "requiresReboot": false,
+    "sources": [
+      "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-errorreporting"
+    ],
+    "confidence": "high",
+    "registry": [
+      {
+        "hive": "HKLM",
+        "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Error Reporting",
+        "name": "Disabled",
+        "type": "DWORD",
+        "value": 1
+      }
+    ]
+  }
+]

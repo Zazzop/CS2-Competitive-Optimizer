@@ -1,0 +1,51 @@
+# Changelog
+
+## 1.0.0 — 2026-12-18
+
+First release.
+
+### Core
+- Single standalone Go executable (`golang.org/x/sys` is the only dependency). Works in CMD, PowerShell and Windows Terminal. ANSI colours and UTF-8 output.
+- Command router, interactive 13-item menu, `--json`, `--out .json|.csv`, structured JSON logs, user config, exit codes 0–4.
+- Safety gate: preview by default, `--apply` + administrator + confirmation to change anything.
+- Rollback journal: the journal is written before each change, so interrupted operations stay recoverable. It lives in an admin-only folder (well-known-SID ACL). Restore uses allowlists and a denylist of hard-rule registry values, file backups are SHA-256 verified, and a tampered journal is rejected.
+- HKCU redirection to the desktop user when elevated with a different administrator account.
+- PowerShell 5.1 module-path fix when started from PowerShell 7. Locale-independent: no localized text parsing.
+
+### Modules
+- **CS2:**
+  - install/library/user detection
+  - launch-option evidence catalog and cleanup
+  - video settings analysis
+  - profiles: low latency, max FPS, stable frametime, balanced, custom
+  - autoexec
+  - config integrity
+  - Game State Integration install and live monitor
+- **Benchmark:** PresentMon 2.6.1 (hash-pinned) timed and manual capture, CapFrameX-compatible statistics (Avg/P1/P0.1/1% low), telemetry, compare with noise threshold, import/export.
+- **GPU:**
+  - telemetry
+  - driver check
+  - shader cache
+  - efficiency-profile undervolt assistant with a stability monitor, plus a guided Afterburner V/F workflow
+  - V/F sampling
+  - HAGS, Game Mode, windowed optimization, hybrid GPU preference
+  - NVIDIA profile guidance
+- **Power:** plan analysis and opt-in switching, with Modern Standby awareness.
+- **Hardware / display:** CPU (X3D, dual-CCD), GPU (hybrid), RAM (DDR4/5, channels, XMP heuristic), board, monitor refresh/DPI/DDC-CI.
+- **Network:**
+  - SDR relay latency, server plotter, live graph, native traceroute/pathping
+  - bufferbloat grading
+  - DNS test/set
+  - WARP comparison
+  - server blocker with Steam-CM-IP protection
+  - NIC tuning, network reset
+- **Windows:**
+  - 32-entry graded tweak catalog and placebo reset
+  - debloat, cleanup
+  - restore points, SFC/DISM
+  - ghost devices, chipset, Windows Update policies
+- **System:** startup, scheduled tasks, services, processes (priority/affinity), USB topology and power, raw-input mouse test.
+- **Overview:** `scan`, `recommend`, `health`, `report`, `optimize`, `rollback`.
+
+### Known limitations
+See [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md) §3–4: PresentMon capture, GeForce efficiency profiles and in-match checks have not yet been run on real gaming hardware.

@@ -1,0 +1,13 @@
+
+Benchmark 20261218-123255-synthetic-before (SYNTHETIC-before)
+─────────────────────────────────────────────────────────────
+  Process / frames        cs2.exe / 16471 frames over 60.0 s
+  Average FPS             274.5  (frames / time)
+  P1 / P0.1 FPS           211.8 / 64.0  (R-8 percentile of per-frame FPS, CapFrameX P1)
+  1% / 0.1% low (avg)     117.6 / 61.7  (mean of worst frames, CapFrameX 'low average')
+  Min / median / max FPS  59.5 / 277.3 / 463.0
+  Frame time avg ± sd     3.64 ± 0.80 ms (var 0.64, p99 4.72 ms)
+  Spikes                  68 (68.0/min; frametime > 2× median and > 8 ms)
+  Bottleneck              CPU-bound (GPU-bound 0%, CPU-bound 100%, mixed 0% of frames; GPU busy ≥90% / <75% of frame time)
+  Present mode            Hardware: Independent Flip 70%, Composed: Flip 30%
+[!] 30% of frames were composed by DWM (Composed: Flip) — exclusive fullscreen / independent flip has lower latency

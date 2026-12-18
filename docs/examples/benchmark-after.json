@@ -1,0 +1,62 @@
+{
+  "id": "20261218-123255-synthetic-after",
+  "label": "SYNTHETIC-after",
+  "source": "import",
+  "process": "cs2.exe",
+  "started": "2026-12-18T12:32:48.5502197+03:00",
+  "columns": {
+    "app": "Application",
+    "click": "MsClickToPhotonLatency",
+    "cpu": "MsCPUBusy",
+    "display": "MsBetweenDisplayChange",
+    "ft": "MsBetweenPresents",
+    "gpu": "MsGPUBusy",
+    "mode": "PresentMode",
+    "swap": "SwapChainAddress"
+  },
+  "csvEncoding": "utf-8",
+  "swapChain": "0x000001A2B3C4D5E0",
+  "metrics": {
+    "frames": 18139,
+    "durationS": 60.002858999999816,
+    "avgFps": 302.30226196388503,
+    "minFps": 63.16321374431531,
+    "maxFps": 505.0505050505051,
+    "medianFps": 303.21406913280777,
+    "p1Fps": 248.94199651481202,
+    "p01Fps": 88.16080397672685,
+    "low1AvgFps": 194.86618124045634,
+    "low01AvgFps": 72.70876504162575,
+    "low1IntegralFps": 244.9779519843214,
+    "frameTimeAvgMs": 3.307947461271284,
+    "frameTimeStdMs": 0.45442155653190924,
+    "frameTimeVarMs2": 0.2064989510408832,
+    "frameTimeMedianMs": 3.298,
+    "frameTimeP99Ms": 4.017,
+    "spikes": 20,
+    "spikeRule": "frametime \u003e 2× median and \u003e 8 ms",
+    "spikesPerMin": 19.99904704540835,
+    "gpuBoundPct": 0,
+    "cpuBoundPct": 100,
+    "mixedPct": 0,
+    "boundKnown": true,
+    "bottleneck": "CPU-bound",
+    "capped": false,
+    "presentModes": [
+      {
+        "name": "Hardware: Independent Flip",
+        "pct": 100
+      }
+    ],
+    "halves": [
+      {
+        "avgFps": 302.28312252565996,
+        "p1Fps": 248.13895781637714
+      },
+      {
+        "avgFps": 302.3214017153469,
+        "p1Fps": 249.25908231901954
+      }
+    ]
+  }
+}

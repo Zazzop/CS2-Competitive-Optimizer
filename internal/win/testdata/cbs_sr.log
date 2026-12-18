@@ -1,0 +1,6 @@
+2026-12-15 09:00:01, Info                  CSI    00000004 [SR] Verifying 100 components
+2026-12-15 09:10:11, Info                  CSI    00000052 [SR] Cannot repair member file [l:10]"msvcp.dll" of Microsoft-Windows-Foo, version 10.0.26100.1
+2026-12-15 09:10:12, Info                  CSI    00000053 [SR] Repairing corrupted file \??\C:\Windows\System32\bar.dll from store
+2026-12-15 09:20:00, Info                  CBS    Session: 31122_1 initialized by client WindowsUpdateAgent.
+2026-12-16 10:05:00, Info                  CSI    00000004 [SR] Verifying 100 components
+2026-12-16 10:15:00, Info                  CSI    00000098 [SR] Verify complete

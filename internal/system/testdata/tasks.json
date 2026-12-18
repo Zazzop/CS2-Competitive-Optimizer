@@ -1,0 +1,4 @@
+[{"Path":"\\Microsoft\\Windows\\Customer Experience Improvement Program\\Consolidator","Enabled":true,"State":3,"LastRun":"2026-12-08T12:00:01.0000000","LastResult":0,"Author":"Microsoft Corporation","Actions":["%SystemRoot%\\System32\\wsqmcons.exe"],"Triggers":[2]},
+{"Path":"\\Microsoft\\Windows\\UpdateOrchestrator\\Schedule Scan","Enabled":true,"State":3,"LastRun":"","LastResult":2147946720,"Author":"","Actions":["com/other type 5"],"Triggers":[1]},
+{"Path":"\\Vendor\\Random","Enabled":true,"State":3,"LastRun":"","LastResult":0,"Author":"Vendor","Actions":["C:\\x.exe"],"Triggers":[9]},
+{"Path":"\\Microsoft\\Windows\\Defrag\\ScheduledDefrag","Enabled":true,"State":3,"LastRun":"","LastResult":0,"Author":"Microsoft","Actions":["%windir%\\system32\\defrag.exe -c -h -o"],"Triggers":[]}]

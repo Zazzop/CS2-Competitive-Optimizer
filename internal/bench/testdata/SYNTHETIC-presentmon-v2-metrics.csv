@@ -1,0 +1,3 @@
+Application,ProcessID,SwapChainAddress,PresentRuntime,SyncInterval,PresentFlags,AllowsTearing,PresentMode,CPUStartTime,FrameTime,CPUBusy,CPUWait,GPULatency,GPUTime,GPUBusy,GPUWait,DisplayLatency,DisplayedTime,AnimationError,AnimationTime,MsFlipDelay,AllInputToPhotonLatency,ClickToPhotonLatency
+cs2.exe,4242,0x1,DXGI,0,512,1,Hardware: Legacy Flip,0.0,4.00,3.00,1.00,0.2,3.9,3.9,0.1,5.0,4.0,0.0,0.0,0.0,NA,NA
+cs2.exe,4242,0x1,DXGI,0,512,1,Hardware: Legacy Flip,4.0,4.00,3.00,1.00,0.2,3.9,3.9,0.1,5.0,4.0,0.0,4.0,0.0,NA,NA

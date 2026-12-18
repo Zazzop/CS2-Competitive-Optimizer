@@ -1,0 +1,12 @@
+
+Benchmark 20261218-123255-synthetic-after (SYNTHETIC-after)
+───────────────────────────────────────────────────────────
+  Process / frames        cs2.exe / 18139 frames over 60.0 s
+  Average FPS             302.3  (frames / time)
+  P1 / P0.1 FPS           248.9 / 88.2  (R-8 percentile of per-frame FPS, CapFrameX P1)
+  1% / 0.1% low (avg)     194.9 / 72.7  (mean of worst frames, CapFrameX 'low average')
+  Min / median / max FPS  63.2 / 303.2 / 505.1
+  Frame time avg ± sd     3.31 ± 0.45 ms (var 0.21, p99 4.02 ms)
+  Spikes                  20 (20.0/min; frametime > 2× median and > 8 ms)
+  Bottleneck              CPU-bound (GPU-bound 0%, CPU-bound 100%, mixed 0% of frames; GPU busy ≥90% / <75% of frame time)
+  Present mode            Hardware: Independent Flip 100%
