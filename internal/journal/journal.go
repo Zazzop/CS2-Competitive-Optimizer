@@ -241,7 +241,8 @@ func (ss *Session) Do(ctx context.Context, kind, target string, before, after an
 		// Best effort: undo any partial effect right away.
 		env := ss.store.Env
 		env.Dir, _ = ss.BlobDir()
-		if rerr := h.Revert(ctx, env, e); rerr != nil {
+		// Not cancellable: Ctrl+C is a common reason why apply failed.
+		if rerr := h.Revert(context.WithoutCancel(ctx), env, e); rerr != nil {
 			e.State = Failed
 			if IsCannotUndo(rerr) {
 				e.State = NotReversible

@@ -325,3 +325,23 @@ func TestIrreversibleEntryIsReportedOnceAndNotRetried(t *testing.T) {
 		t.Fatalf("second rollback retried %+v", r)
 	}
 }
+
+type ctxHandler struct{ err *error }
+
+func (ctxHandler) Validate(*Entry) error { return nil }
+func (h ctxHandler) Revert(ctx context.Context, _ Env, _ *Entry) error {
+	*h.err = ctx.Err()
+	return ctx.Err()
+}
+
+func TestCtrlCDuringApplyStillReverts(t *testing.T) {
+	var seen error
+	Register("test-ctx", ctxHandler{&seen})
+	st, _ := newStore(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	ss := st.Begin("interrupted")
+	err := ss.Do(ctx, "test-ctx", "x", 1, 2, func() error { cancel(); return ctx.Err() })
+	if !errors.Is(err, context.Canceled) || seen != nil || ss.Entries[0].State != Reverted {
+		t.Fatalf("err=%v revert ctx err=%v state=%s", err, seen, ss.Entries[0].State)
+	}
+}
