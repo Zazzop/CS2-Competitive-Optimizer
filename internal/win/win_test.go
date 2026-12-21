@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Zazzop/cs2opt/internal/advice"
 	"github.com/Zazzop/cs2opt/internal/cli"
 	"github.com/Zazzop/cs2opt/internal/core"
 	"github.com/Zazzop/cs2opt/internal/journal"
@@ -722,6 +723,91 @@ func TestRetiredTweaksStayRestorable(t *testing.T) {
 	for _, o := range old {
 		if v, _ := tc.FReg.Get("HKLM", o.path, o.name); !v.Equal(o.want) {
 			t.Errorf("%s = %v after rollback, want %v", o.name, v, o.want)
+		}
+	}
+}
+
+func TestSecureBootCertificates(t *testing.T) {
+	const state, serv = `SYSTEM\CurrentControlSet\Control\SecureBoot\State`, `SYSTEM\CurrentControlSet\Control\SecureBoot\Servicing`
+	orig := pnp.Enumerate
+	pnp.Enumerate = func(bool) ([]pnp.Device, error) { return nil, nil }
+	defer func() { pnp.Enumerate = orig }()
+	for _, tt := range []struct {
+		on             uint64
+		status         string
+		errCode        uint64
+		sev            advice.Severity
+		wantNoFinding  bool
+		wantCertStatus string
+	}{
+		{1, "Updated", 0, "", true, "updated"},
+		{1, "InProgress", 0, advice.Info, false, "in-progress"},
+		{1, "NotStarted", 0, advice.Info, false, "not-started"},
+		{1, "NotStarted", 0x8007015E, advice.Suggest, false, "not-started"},
+		{1, "", 0, "", true, "unknown"},
+		{0, "NotStarted", 0, "", true, ""}, // Secure Boot off is the finding that matters
+	} {
+		tc := newCtx(t, false)
+		_ = tc.FReg.Set("HKLM", state, "UEFISecureBootEnabled", core.Dword(uint32(tt.on)))
+		if tt.status != "" {
+			_ = tc.FReg.Set("HKLM", serv, "UEFICA2023Status", core.String(tt.status))
+			_ = tc.FReg.Set("HKLM", serv, "UEFICA2023Error", core.Dword(uint32(tt.errCode)))
+		}
+		got := ""
+		if cert := ReadSecurity(tc.Ctx).Cert; cert != nil {
+			got = cert.Status
+		}
+		if got != tt.wantCertStatus {
+			t.Errorf("%q: status %q, want %q", tt.status, got, tt.wantCertStatus)
+		}
+		fs, _ := checkSecurity(tc.Ctx)
+		var hit *advice.Finding
+		for i := range fs {
+			if fs[i].ID == "secure-boot-certificates" {
+				hit = &fs[i]
+			}
+		}
+		if (hit == nil) != tt.wantNoFinding || (hit != nil && hit.Severity != tt.sev) {
+			t.Errorf("%+v: finding %+v", tt, hit)
+		}
+	}
+}
+
+const bcdFixture = `
+Windows Boot Loader
+-------------------
+identifier              {current}
+device                  partition=C:
+path                    \WINDOWS\system32\winload.efi
+useplatformclock        %s
+disabledynamictick      %s
+nx                      OptIn
+`
+
+func TestBootClock(t *testing.T) {
+	if got := ParseBootClock("nx OptIn\r\npath x\r\n"); len(got) != 0 {
+		t.Errorf("clean entry: %+v", got)
+	}
+	for _, no := range []string{"No", "Hayır", "Hay\ufffdr", "n\xc6o", "Nein"} {
+		if got := ParseBootClock(fmt.Sprintf(bcdFixture, no, no)); len(got) != 0 {
+			t.Errorf("%q read as on: %+v", no, got)
+		}
+	}
+	tc := newCtx(t, false)
+	if fs, err := checkBootClock(tc.Ctx); err != nil || fs != nil || len(tc.Runner.Calls) != 0 {
+		t.Errorf("without administrator rights: %v %v %v", fs, err, tc.Runner.Calls)
+	}
+	tc.Elevated = true
+	for word, sev := range map[string]advice.Severity{"Yes": advice.Warning, "Evet": advice.Warning, "Oo": advice.Info} {
+		tc.Runner.Responses["bcdedit.exe /enum {current}"] = core.FakeResponse{Out: fmt.Sprintf(bcdFixture, word, word)}
+		fs, err := checkBootClock(tc.Ctx)
+		if err != nil || len(fs) != 2 || fs[0].Severity != sev || fs[1].Severity != advice.Info {
+			t.Errorf("%s: %+v %v", word, fs, err)
+		}
+	}
+	for _, c := range tc.Runner.Calls {
+		if c != "bcdedit.exe /enum {current}" {
+			t.Errorf("boot options may only be read, got %q", c)
 		}
 	}
 }

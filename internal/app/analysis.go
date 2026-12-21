@@ -78,11 +78,25 @@ func renderSummary(c *cli.Ctx, s scanSummary, showOK bool) {
 	u.Printf("  %s\n", u.Dim("Classes: A proven · B hardware-dependent · C negligible · D possible regression · E experimental"))
 }
 
+func renderTimings(c *cli.Ctx, ts []advice.Timing) {
+	ts = append([]advice.Timing(nil), ts...)
+	sort.SliceStable(ts, func(i, j int) bool { return ts[i].MS > ts[j].MS })
+	total := 0.0
+	var rows [][]string
+	for _, t := range ts {
+		total += t.MS
+		rows = append(rows, []string{t.Check, fmt.Sprintf("%.2f s", t.MS/1000)})
+	}
+	c.UI.Header(fmt.Sprintf("Time per check (%.1f s together)", total/1000))
+	c.UI.Table([]string{"CHECK", "TIME"}, rows)
+}
+
 func runScan(c *cli.Ctx, args []string) error {
 	fs := c.Flags("scan", "")
 	quick := fs.Bool("quick", false, "skip slow checks (network probes, update search)")
 	mods := fs.String("module", "", "comma-separated modules (cs2,gpu,network,windows,system,hardware,display,power,bench)")
 	all := fs.Bool("all", false, "also show checks that passed")
+	timings := fs.Bool("timings", false, "also show how long each check took")
 	if err := cli.Parse(fs, args, false); err != nil {
 		return err
 	}
@@ -90,6 +104,9 @@ func runScan(c *cli.Ctx, args []string) error {
 	return c.Emit(s, func() {
 		c.UI.Header("System scan")
 		renderSummary(c, s, *all)
+		if *timings {
+			renderTimings(c, s.Timings)
+		}
 		c.UI.Info("next: 'cs2opt recommend' for the action list, 'cs2opt benchmark run' to measure before changing anything")
 	})
 }

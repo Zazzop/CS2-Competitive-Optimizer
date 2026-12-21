@@ -4,8 +4,10 @@
 package advice
 
 import (
+	"math"
 	"sort"
 	"sync"
+	"time"
 
 	"github.com/Zazzop/cs2opt/internal/cli"
 )
@@ -119,6 +121,13 @@ func Rank(fs []Finding) {
 type Result struct {
 	Findings []Finding         `json:"findings"`
 	Errors   map[string]string `json:"errors,omitempty"`
+	Timings  []Timing          `json:"timings,omitempty"`
+}
+
+// Timing is how long one check took.
+type Timing struct {
+	Check string  `json:"check"`
+	MS    float64 `json:"ms"`
 }
 
 func (r Result) CSV() ([]string, [][]string) {
@@ -148,7 +157,9 @@ func RunAll(c *cli.Ctx, modules map[string]bool, quick bool, progress func(done,
 			res.Errors[ch.Name] = "cancelled"
 			continue
 		}
+		start := time.Now()
 		fs, err := safeRun(c, ch)
+		res.Timings = append(res.Timings, Timing{Check: ch.Name, MS: math.Round(float64(time.Since(start).Microseconds())/100) / 10})
 		if err != nil {
 			res.Errors[ch.Name] = err.Error()
 		}

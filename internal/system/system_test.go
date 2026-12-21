@@ -526,6 +526,15 @@ func TestUSBPowerChangeAndRollback(t *testing.T) {
 
 // ------------------------------------------------------------------ mouse
 
+func TestPollingHint(t *testing.T) {
+	if pollingHint(1000) != "" {
+		t.Error("1000 Hz needs no hint")
+	}
+	if h := pollingHint(8000); !strings.Contains(h, "--label 8000hz") || !strings.Contains(h, "no published measurement") {
+		t.Errorf("hint = %q", h)
+	}
+}
+
 func TestAnalyzeMouse(t *testing.T) {
 	rc := RawCounts{
 		Foreground: []bool{true, true, true, false, true, true, true},

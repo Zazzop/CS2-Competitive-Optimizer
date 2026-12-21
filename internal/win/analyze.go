@@ -91,13 +91,15 @@ func SystemProtection(reg core.Registry, drive string) (string, string) {
 
 // Security is the read-only anti-cheat prerequisite state.
 type Security struct {
-	SecureBoot  string `json:"secureBoot"` // on/off/unknown (legacy BIOS = off)
-	TPM20       string `json:"tpm20"`      // present/absent/unknown
-	VBS         string `json:"vbs"`        // running/enabled-not-running/off/unknown
-	HVCI        string `json:"hvci"`       // running/off/unknown
-	DMAProtect  string `json:"iommuDma"`   // available/not-available/unknown
-	Note        string `json:"note"`
-	FaceitReady bool   `json:"faceitBaseline"` // TPM 2.0 + Secure Boot
+	SecureBoot string `json:"secureBoot"` // on/off/unknown (legacy BIOS = off)
+	TPM20      string `json:"tpm20"`      // present/absent/unknown
+	VBS        string `json:"vbs"`        // running/enabled-not-running/off/unknown
+	HVCI       string `json:"hvci"`       // running/off/unknown
+	DMAProtect string `json:"iommuDma"`   // available/not-available/unknown
+	Note       string `json:"note"`
+	// Cert is only read when Secure Boot is on.
+	Cert        *SecureBootCert `json:"secureBootCertificates,omitempty"`
+	FaceitReady bool            `json:"faceitBaseline"` // TPM 2.0 + Secure Boot
 }
 
 type deviceGuard struct {
@@ -119,6 +121,10 @@ func ReadSecurity(c *cli.Ctx) Security {
 		default:
 			s.SecureBoot = "off (legacy BIOS/CSM or not reported)"
 		}
+	}
+	if s.SecureBoot == "on" {
+		cert := readSecureBootCert(c.Reg)
+		s.Cert = &cert
 	}
 	if devs, err := pnp.Enumerate(false); err == nil {
 		s.TPM20 = TPMState(devs)
@@ -283,8 +289,13 @@ func runAnalyze(c *cli.Ctx, args []string) error {
 			{"Tweak catalog", fmt.Sprintf("%d/%d applied (cs2opt windows tweaks list)", a.TweaksApplied, a.TweaksTotal)},
 		})
 		u.Header("Anti-cheat prerequisites (FACEIT) — read-only")
+		cert := "n/a"
+		if a.Security.Cert != nil {
+			cert = a.Security.Cert.label()
+		}
 		u.KV([][2]string{
 			{"Secure Boot", a.Security.SecureBoot},
+			{"Secure Boot certificates (2023)", cert},
 			{"TPM 2.0", a.Security.TPM20},
 			{"VBS", a.Security.VBS},
 			{"HVCI (Memory integrity)", a.Security.HVCI},

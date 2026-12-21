@@ -203,3 +203,19 @@ func TestInteractiveMenuFlow(t *testing.T) {
 		t.Fatalf("non-interactive menu: %d", code)
 	}
 }
+
+func TestScanTimings(t *testing.T) {
+	tc := cli.NewTestCtx(t.TempDir(), "", false)
+	if err := runScan(tc.Ctx, []string{"--module", "power"}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(tc.Stdout.String(), "Time per check") {
+		t.Error("times shown without --timings")
+	}
+	if err := runScan(tc.Ctx, []string{"--module", "power", "--timings"}); err != nil {
+		t.Fatal(err)
+	}
+	if out := tc.Stdout.String(); !strings.Contains(out, "Time per check") || !strings.Contains(out, "power: active plan") {
+		t.Errorf("no times in:\n%s", out)
+	}
+}

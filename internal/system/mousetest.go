@@ -112,10 +112,19 @@ func AnalyzeMouse(rc RawCounts) []DeviceRate {
 	return out
 }
 
+// pollingHint tells owners of a fast mouse what is known about its price.
+func pollingHint(hz int) string {
+	if hz < 2000 {
+		return ""
+	}
+	return fmt.Sprintf("%d Hz: every report costs CPU time, and no published measurement shows what this does to CS2. "+
+		"To find out on this PC, compare it with 1000 Hz: cs2opt benchmark run --runs 5 --label 1000hz, then the same with --label %dhz, then cs2opt benchmark compare 1000hz %dhz", hz, hz, hz)
+}
+
 func runMouseTest(c *cli.Ctx, args []string) error {
 	fs := c.Flags("system mousetest", "Measures the report rate Windows delivers from your mouse (WM_INPUT events per second, Raw Input).\n"+
 		"A small test window opens: click it, then move the mouse fast in circles. It must stay in the FOREGROUND:\n"+
-		"since 2023 Windows 11 throttles raw input delivered to background windows to ~125 Hz, so a hidden or\n"+
+		"Windows 11 slows raw input for background windows (to about 125 Hz according to user reports), so a hidden or\n"+
 		"background listener would under-read. This measures delivery to Windows, not the sensor or the game.")
 	seconds := fs.Int("seconds", 10, "measurement length in seconds (3-60)")
 	if err := cli.Parse(fs, args, false); err != nil {
@@ -149,6 +158,9 @@ func runMouseTest(c *cli.Ctx, args []string) error {
 		}
 		u.Table([]string{"DEVICE", "MEDIAN/s", "PEAK/s", "NOMINAL", "VARIATION", "SECONDS", "STABILITY"}, rows)
 		u.Info("%s", res.Note)
+		if hint := pollingHint(res.Devices[0].Nominal); hint != "" {
+			u.Info("%s", hint)
+		}
 		if res.Devices[0].Nominal == 125 {
 			u.Warn("≈125 Hz: either the mouse is set to 125 Hz or the window lost focus (Windows throttles background raw input)")
 		}

@@ -144,3 +144,20 @@ func TestLiveHumanRendering(t *testing.T) {
 		t.Logf("args %v err=%v\n%s\n%s", run.args, err, truncate(tc.Stdout.String(), 3000), truncate(tc.Stderr.String(), 800))
 	}
 }
+
+func TestLiveSnapshot(t *testing.T) {
+	tc := liveCtx(t)
+	an := collect(tc.Ctx, false)
+	if an.Adapter == nil || len(an.Errors) != 0 {
+		t.Fatalf("adapter %+v, errors %q", an.Adapter, an.Errors)
+	}
+	// The combined answer must say the same as the single commands.
+	eff, err := effectiveDNS(tc.Ctx, an.Adapter.IfIndex)
+	if err != nil || strings.Join(effectiveV4(eff), ",") != strings.Join(an.DNSEffective, ",") {
+		t.Errorf("dns %v (%v), snapshot %v", effectiveV4(eff), err, an.DNSEffective)
+	}
+	props, err := readNICProps(tc.Ctx, an.Adapter.IfIndex)
+	if err != nil || len(props) != len(an.NICProps) {
+		t.Errorf("%d properties (%v), snapshot %d", len(props), err, len(an.NICProps))
+	}
+}

@@ -95,12 +95,15 @@ type rawProp struct {
 	Valid        []string `json:"Valid"`
 }
 
-func readNICProps(c *cli.Ctx, ifIndex uint32) ([]NICProperty, error) {
-	script := fmt.Sprintf(`$a = Get-NetAdapter -InterfaceIndex %d; Get-NetAdapterAdvancedProperty -Name $a.Name -AllProperties -ErrorAction SilentlyContinue | `+
+func psNICProps(ifIndex uint32) string {
+	return fmt.Sprintf(`$a = Get-NetAdapter -InterfaceIndex %d; Get-NetAdapterAdvancedProperty -Name $a.Name -AllProperties -ErrorAction SilentlyContinue | `+
 		`Where-Object { $_.RegistryKeyword } | ForEach-Object { [pscustomobject]@{Keyword=$_.RegistryKeyword; Value=(@($_.RegistryValue) -join ','); `+
 		`Display=[string]$_.DisplayName; DisplayValue=[string]$_.DisplayValue; Valid=@($_.ValidRegistryValues | ForEach-Object { [string]$_ })} }`, ifIndex)
+}
+
+func readNICProps(c *cli.Ctx, ifIndex uint32) ([]NICProperty, error) {
 	var raw []rawProp
-	if err := core.PowerShellJSON(c, c.Run, script, &raw); err != nil {
+	if err := core.PowerShellJSON(c, c.Run, psNICProps(ifIndex), &raw); err != nil {
 		return nil, fmt.Errorf("Get-NetAdapterAdvancedProperty: %w", err)
 	}
 	return classifyProps(raw), nil
@@ -185,9 +188,20 @@ type powerState struct {
 	Enable       bool   `json:"Enable"`
 }
 
-func pnpFilter(pnp string) string {
-	return "$id = " + psQuote(pnp) + "; Get-CimInstance -Namespace root\\wmi -ClassName MSPower_DeviceEnable -ErrorAction SilentlyContinue | " +
-		"Where-Object { $_.InstanceName.StartsWith($id + '_', [StringComparison]::OrdinalIgnoreCase) }"
+// psPowerDevice finds the power setting of the device whose id is in $id.
+const psPowerDevice = "Get-CimInstance -Namespace root\\wmi -ClassName MSPower_DeviceEnable -ErrorAction SilentlyContinue | " +
+	"Where-Object { $_.InstanceName.StartsWith($id + '_', [StringComparison]::OrdinalIgnoreCase) }"
+
+const psPower = psPowerDevice + " | Select-Object InstanceName,Enable"
+
+func pnpFilter(pnp string) string { return "$id = " + psQuote(pnp) + "; " + psPowerDevice }
+
+// allowTurnOff returns nil when the device exposes no such setting.
+func allowTurnOff(ps []powerState) *bool {
+	if len(ps) == 0 {
+		return nil
+	}
+	return &ps[0].Enable
 }
 
 // readPowerMgmt reads "Allow the computer to turn off this device".
@@ -199,11 +213,7 @@ func readPowerMgmt(c *cli.Ctx, pnp string) (*bool, error) {
 	if err := core.PowerShellJSON(c, c.Run, pnpFilter(pnp)+" | Select-Object InstanceName,Enable", &out); err != nil {
 		return nil, err
 	}
-	if len(out) == 0 {
-		return nil, nil // device exposes no such setting
-	}
-	v := out[0].Enable
-	return &v, nil
+	return allowTurnOff(out), nil
 }
 
 // ---------------------------------------------------------------- journal
