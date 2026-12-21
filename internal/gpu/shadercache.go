@@ -271,7 +271,7 @@ func renderCaches(c *cli.Ctx, rep ShaderCacheReport) {
 	}
 	u.Table([]string{"CACHE", "SIZE", "PATH"}, rows)
 	u.KV([][2]string{{"Total", human(rep.Total)}})
-	u.Info("Shader cache size limit (NVCP › Shader Cache Size: 10 GB/Unlimited) is a driver-profile setting — change it in the NVIDIA Control Panel.")
+	u.Info("The size limit is a driver setting: NVIDIA App › Graphics › Shader Cache Size. The default is fine unless the cache keeps filling up.")
 }
 
 func human(b int64) string {

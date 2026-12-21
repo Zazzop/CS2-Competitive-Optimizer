@@ -375,9 +375,9 @@ func renderHWAccel(c *cli.Ctx, r HWAccelResult) {
 		pref += " (single-GPU system: no effect)"
 	}
 	u.KV([][2]string{
-		{"HAGS", st.HAGS + "  [class C/E — measure]"},
+		{"HAGS", st.HAGS + "  [no measured CS2 effect]"},
 		{"Game Mode", st.GameMode},
-		{"Windowed games optimization", st.WindowedOpt + "  [helps only borderless/windowed DX11]"},
+		{"Windowed games optimization", st.WindowedOpt + "  [for old windowed DX10/11 games; CS2 already uses the flip model]"},
 		{"DirectXUserGlobalSettings", quoteOr(st.GlobalPrefs)},
 		{"cs2.exe", quoteOr(st.CS2Exe)},
 		{"cs2.exe GPU preference", pref},
@@ -400,7 +400,7 @@ func renderHWAccel(c *cli.Ctx, r HWAccelResult) {
 	u.Info("Verify the real presentation mode with 'cs2opt benchmark run' (PresentMode column: Hardware: Independent Flip / Legacy Flip = good).")
 }
 
-// ---------------------------------------------------------------- NVCP guidance
+// ---------------------------------------------------------------- NVIDIA App guidance
 
 // ProfileSetting is one NVIDIA driver-profile recommendation (read-only).
 type ProfileSetting struct {
@@ -410,21 +410,25 @@ type ProfileSetting struct {
 	Why            string `json:"why"`
 }
 
-// NVIDIAProfileGuide is the evidence-ranked NVCP / Profile Inspector table.
+// NVIDIAProfileGuide is the evidence-ranked table for the NVIDIA App (Graphics
+// › Program Settings), or the classic Control Panel where it is still
+// installed: NVIDIA retired it for new drivers with 610.47 in May 2026.
 var NVIDIAProfileGuide = []ProfileSetting{
-	{"In-game NVIDIA Reflex (setting.r_low_latency)", "Enabled (1); Enabled+Boost (2) only if GPU clocks dip while CPU-bound", "A", "NVIDIA: Reflex overrides Ultra Low Latency and keeps the CPU submitting work just in time"},
-	{"Low Latency Mode", "leave default (Reflex overrides it in CS2)", "C", "driver-side render-queue limit; irrelevant when Reflex is on"},
-	{"Vertical sync", "Off; with G-SYNC: NVCP V-Sync On + Reflex (auto cap below refresh)", "A", "NVIDIA latency guide; NVCP V-Sync only works in fullscreen"},
-	{"Power management mode (CS2 profile only)", "optional 'Prefer maximum performance' — never global", "C/B", "avoids downclocking at partial load; Reflex Boost does the same in-game"},
-	{"Shader Cache Size", "10 GB or Unlimited", "C", "prevents cache eviction and re-compilation stutter"},
-	{"Texture filtering - Quality", "High performance or default", "C", "negligible cost on modern GPUs"},
+	{"In-game NVIDIA Reflex (setting.r_low_latency)", "Enabled (1); Enabled+Boost (2) only if GPU clocks dip while CPU-bound", "A", "NVIDIA measures lower latency with it. Some players measure better 1% lows without it (-noreflex): compare both"},
+	{"Low Latency Mode", "default with Reflex on; On or Ultra if you use -noreflex", "C/E", "Reflex takes precedence over it; NVIDIA calls it the next best option when Reflex is not available. No CS2 latency test of -noreflex + Ultra was found"},
+	{"Vertical sync", "Off; with G-SYNC: V-Sync on + Reflex or Low Latency Mode Ultra (caps itself below the refresh rate)", "A", "smooth without tearing, slightly more latency than uncapped with Reflex (NVIDIA latency guide)"},
+	{"Power management mode (CS2 profile only)", "optional 'Prefer maximum performance' — never global", "C/B", "no CS2 measurement found; more heat and power, on laptops above all"},
+	{"Shader Cache Size", "driver default; larger only if the cache keeps filling up", "C", "a larger cache only helps when shaders are thrown out and compiled again; no CS2 data"},
+	{"Texture filtering - Quality", "default, or as you like it", "C", "no measured CS2 effect"},
 	{"Threaded optimization", "Auto (default)", "C/E", "mixed anecdotes, no rigorous CS2 data"},
 	{"G-SYNC / VRR", "hardware-dependent; competitive players often run uncapped with tearing", "B", "NVIDIA latency guide"},
+	{"Resizable BAR for CS2", "leave it as the driver sets it", "C", "no proven effect in CS2"},
+	{"NVIDIA App filters and recording", "off while playing", "B", "filters cost 2-10% and recording 2-3% in other games, the overlay itself nothing measurable (TechSpot, June 2026)"},
 	{"MSI mode / write-combining / other registry hacks", "do not use", "D", "NVIDIA: situational, can make latency worse"},
 }
 
 func runNVProfile(c *cli.Ctx, args []string) error {
-	if err := cli.Parse(c.Flags("gpu nvidia-profile", "Read-only guidance. cs2opt does not write NVIDIA driver profiles (DRS); set these in the NVIDIA Control Panel › Manage 3D settings › Program settings › cs2.exe."), args, false); err != nil {
+	if err := cli.Parse(c.Flags("gpu nvidia-profile", "Read-only guidance. cs2opt does not write NVIDIA driver profiles (DRS); set these in the NVIDIA App › Graphics › Program Settings › Counter-Strike 2 (older installs: NVIDIA Control Panel › Manage 3D settings)."), args, false); err != nil {
 		return err
 	}
 	res := struct {
