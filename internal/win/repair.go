@@ -137,7 +137,7 @@ func (repairHandler) Revert(_ context.Context, _ journal.Env, e *journal.Entry) 
 	if failedApply(e) {
 		return nil
 	}
-	return errors.New("SFC/DISM repairs restore Microsoft's original system files and cannot be undone (use a restore point if needed)")
+	return journal.CannotUndo("SFC/DISM repairs restore Microsoft's original system files and cannot be undone (use a restore point if needed)")
 }
 
 func runRepair(c *cli.Ctx, args []string) error {

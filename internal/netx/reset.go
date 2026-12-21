@@ -53,13 +53,13 @@ func (resetHandler) Revert(_ context.Context, _ journal.Env, e *journal.Entry) e
 	}
 	switch b.Action {
 	case "winsock":
-		return fmt.Errorf("a Winsock reset cannot be undone automatically: reinstall the VPN/security software whose network components (LSPs) stopped working")
+		return journal.CannotUndo("a Winsock reset cannot be undone automatically: reinstall the VPN/security software whose network components (LSPs) stopped working")
 	case "ip":
 		msg := "a TCP/IP reset cannot be undone automatically: re-enter static IP/DNS settings manually"
 		if b.Backup != "" {
 			msg += " using the backup in " + b.Backup
 		}
-		return fmt.Errorf("%s", msg)
+		return journal.CannotUndo("%s", msg)
 	}
 	return nil
 }

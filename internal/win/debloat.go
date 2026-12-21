@@ -197,7 +197,7 @@ func (appxHandler) Revert(ctx context.Context, env journal.Env, e *journal.Entry
 		return err
 	}
 	if s.Retired {
-		return fmt.Errorf("%s was discontinued by Microsoft — it cannot be reinstalled", s.Name)
+		return journal.CannotUndo("%s was discontinued by Microsoft — it cannot be reinstalled", s.Name)
 	}
 	// 1. Still staged (provisioned or installed for another user): re-register offline.
 	if s.Family != "" {

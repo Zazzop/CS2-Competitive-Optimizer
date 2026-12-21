@@ -351,6 +351,39 @@ func TestCleanupPreviewDeletesNothing(t *testing.T) {
 	}
 }
 
+func TestUnsafeTempRootIsNeverSwept(t *testing.T) {
+	prof := t.TempDir()
+	t.Setenv("USERPROFILE", prof)
+	t.Setenv("LOCALAPPDATA", filepath.Join(prof, `AppData\Local`))
+	for _, bad := range []string{`R:\`, `C:\`, `relative\temp`, prof, filepath.Dir(prof), filepath.Join(prof, "AppData"),
+		filepath.Join(prof, "downloads"), os.Getenv("SystemRoot"), strings.ToUpper(os.Getenv("ProgramFiles"))} {
+		if unsafeRoot(bad) == "" {
+			t.Errorf("%q accepted as a temp folder", bad)
+		}
+	}
+	for _, ok := range []string{filepath.Join(prof, `AppData\Local\Temp`), `R:\Temp`, `D:\Temp\user`} {
+		if why := unsafeRoot(ok); why != "" {
+			t.Errorf("%q refused: %s", ok, why)
+		}
+	}
+
+	// End to end: TEMP is the profile itself, an old personal file survives.
+	old := time.Now().Add(-72 * time.Hour)
+	p := filepath.Join(prof, "thesis.docx")
+	_ = os.WriteFile(p, []byte("1"), 0o644)
+	_ = os.Chtimes(p, old, old)
+	t.Setenv("TMP", prof)
+	t.Setenv("TEMP", prof)
+	tc := newCtx(t, true)
+	tc.Opts.Apply, tc.Opts.Yes = true, true
+	if err := runCleanup(tc.Ctx, []string{"--categories", "temp"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(p); err != nil {
+		t.Fatal("cleanup deleted a personal file because TEMP pointed to the profile")
+	}
+}
+
 var ghostFixture = []pnp.Device{
 	{InstanceID: `USB\VID_047F&PID_430A\B823`, Class: "USB", Name: "USB Composite Device", LastRemoval: time.Now().Add(-40 * 24 * time.Hour)},
 	{InstanceID: `USB\VID_0B95&PID_1790\00F5`, Class: "Net", Name: "ASIX USB Ethernet", LastRemoval: time.Now().Add(-60 * 24 * time.Hour)},

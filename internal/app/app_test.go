@@ -105,7 +105,8 @@ func TestMutatingCommandsArePreviewOnly(t *testing.T) {
 // never does without --apply.
 func TestMutatingFlagsWithoutApplyChangeNothing(t *testing.T) {
 	sandbox := t.TempDir()
-	for _, k := range []string{"TEMP", "TMP", "LOCALAPPDATA"} {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	for _, k := range []string{"TEMP", "TMP"} {
 		t.Setenv(k, sandbox)
 	}
 	canary := sandbox + `\canary.tmp`

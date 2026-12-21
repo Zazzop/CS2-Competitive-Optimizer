@@ -23,6 +23,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -43,7 +44,27 @@ const (
 	Failed       State = "failed"
 	Reverted     State = "reverted"
 	RevertFailed State = "revert-failed"
+	// NotReversible is final: the change cannot be undone by the tool (for
+	// example deleted temp files), so rollback explains it once and never
+	// lists it as work to do again.
+	NotReversible State = "not-reversible"
 )
+
+type notReversibleError struct{ msg string }
+
+func (e *notReversibleError) Error() string { return e.msg }
+
+// CannotUndo is returned by a Handler's Revert when retrying can never help.
+// The message tells the user what to do by hand, if anything.
+func CannotUndo(format string, a ...any) error {
+	return &notReversibleError{fmt.Sprintf(format, a...)}
+}
+
+// IsCannotUndo reports whether err came from CannotUndo.
+func IsCannotUndo(err error) bool {
+	var e *notReversibleError
+	return errors.As(err, &e)
+}
 
 // Entry is one recorded change.
 type Entry struct {
@@ -222,6 +243,9 @@ func (ss *Session) Do(ctx context.Context, kind, target string, before, after an
 		env.Dir, _ = ss.BlobDir()
 		if rerr := h.Revert(ctx, env, e); rerr != nil {
 			e.State = Failed
+			if IsCannotUndo(rerr) {
+				e.State = NotReversible
+			}
 			e.Error += "; immediate revert failed: " + rerr.Error()
 		} else {
 			e.State = Reverted
@@ -297,7 +321,9 @@ type RollbackResult struct {
 	Kind   string `json:"kind"`
 	Target string `json:"target"`
 	OK     bool   `json:"ok"`
-	Error  string `json:"error,omitempty"`
+	// NotReversible marks an entry no rollback can undo; Error explains why.
+	NotReversible bool   `json:"notReversible,omitempty"`
+	Error         string `json:"error,omitempty"`
 }
 
 // Rollback reverts every not-yet-reverted entry, newest first.
@@ -321,17 +347,19 @@ func (ss *Session) Rollback(ctx context.Context) []RollbackResult {
 			if err := h.Validate(e); err != nil {
 				r.Error = "rejected by allowlist: " + err.Error()
 			} else if err := h.Revert(ctx, env, e); err != nil {
-				r.Error = err.Error()
+				r.Error, r.NotReversible = err.Error(), IsCannotUndo(err)
 			} else {
 				r.OK = true
 			}
 		}
-		if r.OK {
+		e.Error = r.Error
+		switch {
+		case r.OK:
 			e.State = Reverted
-			e.Error = ""
-		} else {
+		case r.NotReversible:
+			e.State = NotReversible
+		default:
 			e.State = RevertFailed
-			e.Error = r.Error
 		}
 		res = append(res, r)
 	}

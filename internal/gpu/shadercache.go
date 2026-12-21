@@ -162,7 +162,7 @@ func (shaderCacheHandler) Validate(e *journal.Entry) error {
 }
 
 func (shaderCacheHandler) Revert(context.Context, journal.Env, *journal.Entry) error {
-	return errors.New("shader caches cannot be restored and do not need to be: the driver/Windows/Steam rebuild them automatically the next time each game runs (expect a few minutes of first-run stutter)")
+	return journal.CannotUndo("shader caches cannot be restored and do not need to be: the driver/Windows/Steam rebuild them automatically the next time each game runs (expect a few minutes of first-run stutter)")
 }
 
 // ShaderCacheReport is the result of gpu shadercache.

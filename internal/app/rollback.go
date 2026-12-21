@@ -119,7 +119,7 @@ func runRollback(c *cli.Ctx, args []string) error {
 	for _, s := range targets {
 		for i := len(s.Entries) - 1; i >= 0; i-- {
 			e := s.Entries[i]
-			if e.State == journal.Reverted {
+			if e.State == journal.Reverted || e.State == journal.NotReversible {
 				continue
 			}
 			plan.Changes = append(plan.Changes, cli.Change{
@@ -132,13 +132,18 @@ func runRollback(c *cli.Ctx, args []string) error {
 		return err
 	}
 	var results []journal.RollbackResult
-	failed := 0
+	reverted, permanent, failed := 0, 0, 0
 	for _, s := range targets {
 		for _, r := range s.Rollback(c) {
 			results = append(results, r)
-			if r.OK {
+			switch {
+			case r.OK:
+				reverted++
 				c.UI.OK("reverted %s", r.Target)
-			} else {
+			case r.NotReversible:
+				permanent++
+				c.UI.Warn("not reversible: %s: %s", r.Target, r.Error)
+			default:
 				failed++
 				c.UI.Fail("could not revert %s: %s", r.Target, r.Error)
 			}
@@ -150,6 +155,9 @@ func runRollback(c *cli.Ctx, args []string) error {
 	if failed > 0 {
 		return fmt.Errorf("%d change(s) could not be reverted; they remain listed for retry", failed)
 	}
-	c.UI.OK("rollback complete (%d change(s)); some settings need a reboot or a CS2 restart to take effect", len(results))
+	if permanent > 0 {
+		c.UI.Info("%d entry(ies) cannot be undone (see above) and will not be listed again", permanent)
+	}
+	c.UI.OK("rollback complete (%d change(s) reverted); some settings need a reboot or a CS2 restart to take effect", reverted)
 	return nil
 }

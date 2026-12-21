@@ -5,6 +5,9 @@
 - `cs2 integrity` reports about 40 commands that no longer work in CS2, with their replacement. It includes the crosshair commands replaced in September 2026 and looks inside binds and exec'd files.
 - `pro apply low-latency` writes Reflex "On + Boost" only on NVIDIA GPUs. AMD gets Anti-Lag 2 "On", because CS2 documents the boost value as NVIDIA-only.
 - Launch-option texts corrected for `+cl_interp`, `+cl_interp_ratio`, `+cl_updaterate`, `+cl_cmdrate` and `+rate`.
+- `rollback --last` no longer gets stuck. An entry that cannot be undone (deleted temp files, a restore point, a Winsock reset) is explained once and then closed. Before, it stayed on the list forever, `rollback --last` kept picking the same session and never reached older ones. `optimize --apply` always hit this, because it creates a restore point first.
+- `windows cleanup` refuses to clean `%TEMP%` when it points to a drive root, the user profile, Windows or a program folder.
+- `--json` prints exactly one JSON document. Before, `--apply --json` printed nothing for many commands and `optimize --json` printed several documents in a row.
 - GitHub runs gofmt, vet, the unit tests and a build on Windows for every change.
 
 ## 1.0.0 — 2026-12-18

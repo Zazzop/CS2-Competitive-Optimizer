@@ -290,3 +290,38 @@ func TestOwnerTrustedRealTempDirIsNotAdmin(t *testing.T) {
 		t.Fatal("user-created dir reported as admin-owned")
 	}
 }
+
+type cannotUndo struct{}
+
+func (cannotUndo) Validate(*Entry) error { return nil }
+func (cannotUndo) Revert(context.Context, Env, *Entry) error {
+	return CannotUndo("gone for good: %d", 7)
+}
+
+func TestIrreversibleEntryIsReportedOnceAndNotRetried(t *testing.T) {
+	Register("test-cannot-undo", cannotUndo{})
+	st, reg := newStore(t)
+	ctx := context.Background()
+	ss := st.Begin("mixed")
+	if _, err := SetRegistry(ctx, ss, reg, "HKCU", testPath, "V", core.Dword(1)); err != nil {
+		t.Fatal(err)
+	}
+	if err := ss.Do(ctx, "test-cannot-undo", "x", 1, 2, func() error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := st.Load(ss.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := loaded.Rollback(ctx)
+	if len(res) != 2 || res[0].OK || !res[0].NotReversible || res[0].Error != "gone for good: 7" || !res[1].OK {
+		t.Fatalf("results = %+v", res)
+	}
+	again, _ := st.Load(ss.ID)
+	if again.Pending() != 0 || again.Entries[1].State != NotReversible || again.Entries[1].Error == "" {
+		t.Fatalf("entry = %+v, pending %d", again.Entries[1], again.Pending())
+	}
+	if r := again.Rollback(ctx); len(r) != 0 {
+		t.Fatalf("second rollback retried %+v", r)
+	}
+}

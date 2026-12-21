@@ -1,6 +1,8 @@
 package app
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -69,6 +71,25 @@ type stepResult struct {
 	Step   string `json:"step"`
 	Status string `json:"status"` // ok, skipped, failed
 	Error  string `json:"error,omitempty"`
+	// Output is the step's own --json result (its plan).
+	Output json.RawMessage `json:"output,omitempty"`
+}
+
+// runStep runs one sub-command. With --json its output is captured instead of
+// printed, so that stdout holds a single JSON document for the whole profile.
+func runStep(a *cli.App, c *cli.Ctx, argv []string) (json.RawMessage, error) {
+	if !c.Opts.JSON {
+		return nil, a.RunPath(c, argv)
+	}
+	stdout := c.UI.Out
+	var buf bytes.Buffer
+	c.UI.Out = &buf
+	defer func() { c.UI.Out = stdout }()
+	err := a.RunPath(c, argv)
+	if out := bytes.TrimSpace(buf.Bytes()); json.Valid(out) {
+		return out, err
+	}
+	return nil, err
 }
 
 func optimizeCommand(a *cli.App) *cli.Command {
@@ -103,7 +124,7 @@ func optimizeCommand(a *cli.App) *cli.Command {
 				}
 				c.Opts.Yes = true // confirmed once for the whole profile
 				if !*noRP {
-					if err := a.RunPath(c, []string{"windows", "restorepoint", "create"}); err != nil {
+					if _, err := runStep(a, c, []string{"windows", "restorepoint", "create"}); err != nil {
 						c.UI.Warn("restore point not created: %v", err)
 						if !c.UI.Confirm("Continue without a restore point? (cs2opt's own rollback journal still records everything)", false) {
 							return cli.ErrCancelled
@@ -118,8 +139,8 @@ func optimizeCommand(a *cli.App) *cli.Command {
 					return c.Err()
 				}
 				name := strings.Join(s.Argv, " ")
-				err := a.RunPath(c, s.Argv)
-				r := stepResult{Step: name, Status: "ok"}
+				out, err := runStep(a, c, s.Argv)
+				r := stepResult{Step: name, Status: "ok", Output: out}
 				switch {
 				case err == nil:
 				case errors.Is(err, cli.ErrCancelled):

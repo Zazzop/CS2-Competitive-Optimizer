@@ -121,7 +121,7 @@ func (deviceHandler) Revert(_ context.Context, _ journal.Env, e *journal.Entry) 
 	if failedApply(e) {
 		return nil
 	}
-	return errors.New("a removed ghost device cannot be restored by rollback; it re-appears (and its driver reinstalls from the DriverStore) when the hardware is reconnected — per-device settings are lost")
+	return journal.CannotUndo("a removed ghost device cannot be restored by rollback; it re-appears (and its driver reinstalls from the DriverStore) when the hardware is reconnected — per-device settings are lost")
 }
 
 func runDevices(c *cli.Ctx, args []string) error {
