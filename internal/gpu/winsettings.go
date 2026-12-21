@@ -417,7 +417,7 @@ var NVIDIAProfileGuide = []ProfileSetting{
 	{"In-game NVIDIA Reflex (setting.r_low_latency)", "Enabled (1); Enabled+Boost (2) only if GPU clocks dip while CPU-bound", "A", "NVIDIA measures lower latency with it. Some players measure better 1% lows without it (-noreflex): compare both"},
 	{"Low Latency Mode", "default with Reflex on; On or Ultra if you use -noreflex", "C/E", "Reflex takes precedence over it; NVIDIA calls it the next best option when Reflex is not available. No CS2 latency test of -noreflex + Ultra was found"},
 	{"Vertical sync", "Off; with G-SYNC: V-Sync on + Reflex or Low Latency Mode Ultra (caps itself below the refresh rate)", "A", "smooth without tearing, slightly more latency than uncapped with Reflex (NVIDIA latency guide)"},
-	{"Power management mode (CS2 profile only)", "optional 'Prefer maximum performance' — never global", "C/B", "no CS2 measurement found; more heat and power, on laptops above all"},
+	{"Power management mode (CS2 profile only)", "optional 'Prefer maximum performance', never global", "C/B", "no CS2 measurement found; more heat and power, on laptops above all"},
 	{"Shader Cache Size", "driver default; larger only if the cache keeps filling up", "C", "a larger cache only helps when shaders are thrown out and compiled again; no CS2 data"},
 	{"Texture filtering - Quality", "default, or as you like it", "C", "no measured CS2 effect"},
 	{"Threaded optimization", "Auto (default)", "C/E", "mixed anecdotes, no rigorous CS2 data"},

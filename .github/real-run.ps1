@@ -92,7 +92,7 @@ Run windows analyze
 
 $net = Run network analyze --quick --json | Out-String | ConvertFrom-Json
 Assert ($null -ne $net.adapter) 'the combined network query found the adapter'
-$bad = @($net.errors | Where-Object { $_ -notlike 'wlan*' })
+$bad = @($net.errors | Where-Object { $_ -and $_ -notlike 'wlan*' })
 Assert ($bad.Count -eq 0) "the combined network query has no failed part $bad"
 
 # ---------------------------------------------------- benchmark, made-up data

@@ -28,7 +28,7 @@ type CuratedService struct {
 
 // Honest: these give ~0 FPS; value is privacy and less background noise.
 var curatedServices = []CuratedService{
-	{Name: "DiagTrack", Class: "D", Profile: "moderate", Proposed: "disabled", Allowed: []string{"manual", "disabled"}, Why: "Connected User Experiences and Telemetry — privacy only; Microsoft's managed rollout of the 2023 Secure Boot certificates needs diagnostic data (monthly updates do not)"},
+	{Name: "DiagTrack", Class: "D", Profile: "moderate", Proposed: "disabled", Allowed: []string{"manual", "disabled"}, Why: "Connected User Experiences and Telemetry: privacy only; Microsoft's managed rollout of the 2023 Secure Boot certificates needs diagnostic data (monthly updates do not)"},
 	{Name: "dmwappushservice", Class: "D", Profile: "moderate", Proposed: "disabled", Allowed: []string{"manual", "disabled"}, Why: "WAP push routing — skip on MDM/Intune-enrolled (work) PCs"},
 	{Name: "MapsBroker", Class: "D", Profile: "safe", Proposed: "disabled", Allowed: []string{"manual", "disabled"}, Why: "Downloaded Maps Manager"},
 	{Name: "RetailDemo", Class: "D", Profile: "safe", Proposed: "disabled", Allowed: []string{"manual", "disabled"}, Why: "retail demo mode"},

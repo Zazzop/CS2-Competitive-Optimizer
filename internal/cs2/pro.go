@@ -242,7 +242,7 @@ func proCommands() []*cli.Command {
 					rows = append(rows, []string{t.Setting, string(t.Kind), t.Trend})
 				}
 				c.UI.Table([]string{"SETTING", "KIND", "TREND"}, rows)
-				c.UI.Info("individual pro configs change constantly and are self-reported — cs2opt does not copy them; these are preferences, not performance settings")
+				c.UI.Info("individual pro configs change constantly and are self-reported, so cs2opt does not copy them; these are preferences, not performance settings")
 			})
 		}},
 		{Path: "pro new", Summary: "Create a custom profile file from a built-in profile", Run: runProNew},
