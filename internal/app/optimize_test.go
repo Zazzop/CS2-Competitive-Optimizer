@@ -92,7 +92,7 @@ func TestOptimizeChangesCS2OnlyWhenAsked(t *testing.T) {
 		}
 	}
 
-	tc := jsonCtx(t, dir)
+	tc := jsonCtx(t, t.TempDir())
 	tc.Cfg.SteamPath = steamDir
 	if code := a.Execute(tc.Ctx, []string{"optimize", "--profile", "max-fps", "--no-restore-point", "--cs2-settings"}); code != cli.ExitOK {
 		t.Fatalf("exit %d: %s", code, tc.Stderr.String())

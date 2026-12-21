@@ -264,7 +264,7 @@ func applyNIC(ctx context.Context, run core.Runner, s NICState, noRestart bool) 
 	if err != nil {
 		return err
 	}
-	_, err = core.PowerShell(ctx, run, script)
+	_, err = core.PowerShell(core.WithTimeout(ctx, core.TimeoutChange), run, script)
 	return err
 }
 
@@ -451,7 +451,7 @@ func runNICTune(c *cli.Ctx, args []string) error {
 	}
 	if restart {
 		c.UI.Info("restarting adapter %s to apply…", a.Name)
-		if _, err := core.PowerShell(c, c.Run, "$a = @(Get-NetAdapter | Where-Object { $_.InterfaceGuid -eq "+psQuote(a.GUID)+" }); if ($a.Count -eq 1) { Restart-NetAdapter -Name $a[0].Name -Confirm:$false }"); err != nil {
+		if _, err := core.PowerShell(core.WithTimeout(c, core.TimeoutChange), c.Run, "$a = @(Get-NetAdapter | Where-Object { $_.InterfaceGuid -eq "+psQuote(a.GUID)+" }); if ($a.Count -eq 1) { Restart-NetAdapter -Name $a[0].Name -Confirm:$false }"); err != nil {
 			c.UI.Warn("adapter restart failed (%v): changes apply after the next reboot or manual disable/enable", err)
 		}
 	}

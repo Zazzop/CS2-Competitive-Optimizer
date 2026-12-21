@@ -571,6 +571,9 @@ func TestRepairDISMExitCode(t *testing.T) {
 	if !strings.Contains(tc.Stdout.String(), "0x800F081F") || !strings.Contains(tc.Stdout.String(), `"lastProgress": 30`) {
 		t.Fatalf("output = %s", tc.Stdout.String())
 	}
+	if l := tc.Runner.Limits[len(tc.Runner.Limits)-1]; l != core.TimeoutRepair {
+		t.Errorf("DISM time limit = %s", l)
+	}
 	if err := runRepair(tc.Ctx, []string{"--sfc", "--dism-check"}); !errors.Is(err, cli.ErrUsage) {
 		t.Fatal("two steps must be a usage error")
 	}

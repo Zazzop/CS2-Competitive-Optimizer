@@ -93,7 +93,7 @@ func applyFW(ctx context.Context, run core.Runner, r FWRule) error {
 	if err != nil {
 		return err
 	}
-	_, err = core.PowerShell(ctx, run, s)
+	_, err = core.PowerShell(core.WithTimeout(ctx, core.TimeoutChange), run, s)
 	return err
 }
 

@@ -312,7 +312,7 @@ func runCleanup(c *cli.Ctx, args []string) error {
 				st.Note = "freed amount = size measured before deletion"
 			case "wucleanup":
 				sp := c.UI.Spin("DISM /StartComponentCleanup running (minutes)")
-				_, err := c.Run.Run(c, "dism.exe", "/Online", "/Cleanup-Image", "/StartComponentCleanup")
+				_, err := c.Run.Run(core.WithTimeout(c, core.TimeoutRepair), "dism.exe", "/Online", "/Cleanup-Image", "/StartComponentCleanup")
 				sp.Stop()
 				var ee *core.ExecError
 				if errors.As(err, &ee) {

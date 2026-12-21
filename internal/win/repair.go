@@ -184,7 +184,7 @@ func runRepair(c *cli.Ctx, args []string) error {
 			Logs: []string{filepath.Join(windir, `Logs\CBS\CBS.log`), filepath.Join(windir, `Logs\DISM\dism.log`)}}
 		start := time.Now()
 		sp := c.UI.Spin(step + " running — this can take 5-20 minutes; output is shown when it finishes")
-		out, err := c.Run.Run(c, exe, argv...)
+		out, err := c.Run.Run(core.WithTimeout(c, core.TimeoutRepair), exe, argv...)
 		sp.Stop()
 		res.Duration = time.Since(start).Round(time.Second).String()
 		var ee *core.ExecError

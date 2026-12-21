@@ -133,6 +133,9 @@ type Store struct {
 	// DryRun records nothing and applies nothing (used by --preview paths
 	// that still want to exercise Do).
 	DryRun bool
+	// Unreadable names the session files the last call to Sessions could not
+	// load. Their changes cannot be rolled back, so the user must hear of them.
+	Unreadable []string
 }
 
 // Open prepares the journal directory. When lockACL is set (elevated
@@ -242,7 +245,7 @@ func (ss *Session) Do(ctx context.Context, kind, target string, before, after an
 		env := ss.store.Env
 		env.Dir, _ = ss.BlobDir()
 		// Not cancellable: Ctrl+C is a common reason why apply failed.
-		if rerr := h.Revert(context.WithoutCancel(ctx), env, e); rerr != nil {
+		if rerr := h.Revert(core.WithTimeout(context.WithoutCancel(ctx), core.TimeoutChange), env, e); rerr != nil {
 			e.State = Failed
 			if IsCannotUndo(rerr) {
 				e.State = NotReversible
@@ -272,14 +275,26 @@ func (s *Store) Sessions() ([]*Session, error) {
 		return nil, err
 	}
 	var out []*Session
+	s.Unreadable = nil
 	for _, f := range files {
 		ss, err := s.Load(strings.TrimSuffix(filepath.Base(f), ".json"))
 		if err != nil {
+			s.Unreadable = append(s.Unreadable, f)
 			continue
 		}
 		out = append(out, ss)
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].ID > out[j].ID })
+	// Newest first. The ID ends in random digits, so sessions of the same
+	// second are ordered by their exact creation time: undoing two changes to
+	// one value in the wrong order would leave the older change in place.
+	const stamp = len("20060102-150405")
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if x, y := a.ID[:min(stamp, len(a.ID))], b.ID[:min(stamp, len(b.ID))]; x != y {
+			return x > y
+		}
+		return a.Created.After(b.Created)
+	})
 	return out, nil
 }
 
@@ -347,7 +362,7 @@ func (ss *Session) Rollback(ctx context.Context) []RollbackResult {
 		default:
 			if err := h.Validate(e); err != nil {
 				r.Error = "rejected by allowlist: " + err.Error()
-			} else if err := h.Revert(ctx, env, e); err != nil {
+			} else if err := h.Revert(core.WithTimeout(ctx, core.TimeoutChange), env, e); err != nil {
 				r.Error, r.NotReversible = err.Error(), IsCannotUndo(err)
 			} else {
 				r.OK = true

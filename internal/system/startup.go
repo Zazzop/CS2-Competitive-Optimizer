@@ -207,7 +207,7 @@ func FillPublishers(c *cli.Ctx, es []StartupEntry) error {
 	}
 	js, _ := json.Marshal(paths)
 	var infos []sigInfo
-	if err := psJSON(c, c.Run, fmt.Sprintf(sigScript, base64.StdEncoding.EncodeToString(js)), &infos); err != nil {
+	if err := psJSON(core.WithTimeout(c, core.TimeoutSlow), c.Run, fmt.Sprintf(sigScript, base64.StdEncoding.EncodeToString(js)), &infos); err != nil {
 		return err
 	}
 	by := map[string]sigInfo{}

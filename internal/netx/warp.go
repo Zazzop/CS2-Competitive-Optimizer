@@ -276,7 +276,7 @@ func warpToggleCompare(c *cli.Ctx, res *WarpResult, pop string, count int) (*War
 	before := WarpState{Connected: orig, CLI: res.CLIPath}
 	after := WarpState{Connected: !orig, CLI: res.CLIPath}
 	err = ss.Do(c, kindWarp, "Cloudflare WARP", before, after, func() error {
-		if _, err := c.Run.Run(c, res.CLIPath, verb); err != nil {
+		if _, err := c.Run.Run(core.WithTimeout(c, core.TimeoutChange), res.CLIPath, verb); err != nil {
 			return err
 		}
 		return waitWarp(c, !orig)
@@ -287,7 +287,7 @@ func warpToggleCompare(c *cli.Ctx, res *WarpResult, pop string, count int) (*War
 	second, merr := measurePOP(c, pop, count, !orig)
 	// Always restore, even when the measurement failed.
 	restoreVerb := map[bool]string{true: "connect", false: "disconnect"}[orig]
-	if _, rerr := c.Run.Run(c, res.CLIPath, restoreVerb); rerr != nil {
+	if _, rerr := c.Run.Run(core.WithTimeout(c, core.TimeoutChange), res.CLIPath, restoreVerb); rerr != nil {
 		c.UI.Warn("could not restore WARP to %s: %v — run 'cs2opt rollback %s --apply'", onOff(orig), rerr, ss.ID)
 	} else {
 		_ = waitWarp(c, orig)

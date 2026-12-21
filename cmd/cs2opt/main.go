@@ -5,7 +5,6 @@ import (
 	"context"
 	"os"
 	"os/signal"
-	"time"
 
 	"github.com/Zazzop/cs2opt/internal/app"
 	"github.com/Zazzop/cs2opt/internal/cli"
@@ -52,7 +51,7 @@ func run() int {
 	}
 	c := &cli.Ctx{
 		Context: ctx, UI: ui,
-		Run:   core.ExecRunner{Timeout: 4 * time.Hour}, // DISM RestoreHealth can take ~1 h; this only reaps hung processes
+		Run:   core.ExecRunner{Timeout: core.TimeoutDefault}, // slower jobs raise it with core.WithTimeout
 		Reg:   reg,
 		Paths: paths, Cfg: cfg, Log: log, Opts: opts,
 		Elevated: elevated, Argv: os.Args, ForeignUserSID: foreign,

@@ -47,9 +47,43 @@ func (e *ExecError) Unwrap() error { return e.Err }
 // ErrNotFound is returned when the requested executable is not installed.
 var ErrNotFound = errors.New("executable not found")
 
+// ErrTimeout means that a program did not finish in time and was stopped.
+var ErrTimeout = errors.New("no answer in time")
+
+// Time limits for external programs. TimeoutDefault covers every read (WMI,
+// powercfg, nvidia-smi): a healthy PC answers in seconds, and a stuck WMI
+// provider must not freeze a scan. Slower jobs ask for more with WithTimeout.
+const (
+	TimeoutDefault = 60 * time.Second
+	TimeoutSlow    = 3 * time.Minute  // large WMI queries, signature checks
+	TimeoutChange  = 10 * time.Minute // changes: never cut one off early
+	TimeoutSearch  = 30 * time.Minute // Windows Update search
+	TimeoutRepair  = 4 * time.Hour    // SFC and DISM
+)
+
+type timeoutKey struct{}
+
+// WithTimeout sets the time limit for the programs started with the returned
+// context, in place of ExecRunner.Timeout. It does not end the context itself.
+func WithTimeout(ctx context.Context, d time.Duration) context.Context {
+	return context.WithValue(ctx, timeoutKey{}, d)
+}
+
+// TimeoutOf returns the limit set by WithTimeout, or def.
+func TimeoutOf(ctx context.Context, def time.Duration) time.Duration {
+	if d, ok := ctx.Value(timeoutKey{}).(time.Duration); ok {
+		return d
+	}
+	return def
+}
+
+// waitDelay limits how long Run waits for a finished or stopped program's
+// output pipes: a process it started may still hold them open.
+const waitDelay = 5 * time.Second
+
 // ExecRunner runs real processes with a hidden console window.
 type ExecRunner struct {
-	Timeout time.Duration
+	Timeout time.Duration // 0 = no limit
 }
 
 const createNoWindow = 0x08000000
@@ -58,18 +92,27 @@ func (r ExecRunner) Run(ctx context.Context, name string, args ...string) ([]byt
 	if _, err := exec.LookPath(name); err != nil {
 		return nil, fmt.Errorf("%s: %w", name, ErrNotFound)
 	}
-	if r.Timeout > 0 {
+	limit := TimeoutOf(ctx, r.Timeout)
+	if limit > 0 {
 		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, r.Timeout)
+		ctx, cancel = context.WithTimeoutCause(ctx, limit, ErrTimeout)
 		defer cancel()
 	}
 	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.WaitDelay = waitDelay
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	err := cmd.Run()
+	if errors.Is(err, exec.ErrWaitDelay) {
+		err = nil // the program itself succeeded; something it started kept the pipe
+	}
 	out := DecodeConsole(stdout.Bytes())
+	if err != nil && errors.Is(context.Cause(ctx), ErrTimeout) {
+		return out, &ExecError{Cmd: name, ExitCode: -1, Err: ErrTimeout,
+			Stderr: fmt.Sprintf("no answer within %s, stopped (a Windows service it asks, often WMI, may be stuck: restart Windows and try again)", limit)}
+	}
 	if err != nil {
 		code := -1
 		var ee *exec.ExitError
@@ -177,6 +220,7 @@ func isSlicePtr(v any) bool {
 type FakeRunner struct {
 	Responses map[string]FakeResponse
 	Calls     []string
+	Limits    []time.Duration // time limit of each call (TimeoutDefault unless raised)
 }
 
 // FakeResponse is a canned output/error pair.
@@ -185,8 +229,9 @@ type FakeResponse struct {
 	Err error
 }
 
-func (f *FakeRunner) Run(_ context.Context, name string, args ...string) ([]byte, error) {
+func (f *FakeRunner) Run(ctx context.Context, name string, args ...string) ([]byte, error) {
 	line := strings.TrimSpace(name + " " + strings.Join(args, " "))
+	f.Limits = append(f.Limits, TimeoutOf(ctx, TimeoutDefault))
 	if name == "powershell.exe" && len(args) > 0 {
 		script := decodePS(args[len(args)-1])
 		f.Calls = append(f.Calls, "ps:"+script)

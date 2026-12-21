@@ -86,7 +86,7 @@ func ReadUpdateStatus(c *cli.Ctx, pending bool) (UpdateStatus, error) {
 	st.DOMode = DOModeName(do)
 	if pending {
 		st.PendingChecked = true
-		if err := psJSON(c, c.Run, pendingScript, &st.Pending); err != nil {
+		if err := psJSON(core.WithTimeout(c, core.TimeoutSearch), c.Run, pendingScript, &st.Pending); err != nil {
 			return st, fmt.Errorf("Windows Update search failed: %w", err)
 		}
 	}

@@ -305,6 +305,7 @@ func applyDNS(ctx context.Context, run core.Runner, s DNSState) error {
 	if err := s.validate(); err != nil {
 		return err
 	}
+	ctx = core.WithTimeout(ctx, core.TimeoutChange)
 	idx := "name=" + strconv.Itoa(int(s.IfIndex))
 	if len(s.Static) == 0 {
 		_, err := run.Run(ctx, "netsh.exe", "interface", s.Family, "set", "dnsservers", idx, "source=dhcp")

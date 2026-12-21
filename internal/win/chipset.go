@@ -144,7 +144,7 @@ func runChipset(c *cli.Ctx, args []string) error {
 	}
 	sp := c.UI.Spin("querying board, CPU and drivers (WMI)")
 	var hs []HWInfo
-	err := psJSON(c, c.Run, chipsetScript, &hs)
+	err := psJSON(core.WithTimeout(c, core.TimeoutSlow), c.Run, chipsetScript, &hs)
 	sp.Stop()
 	if err != nil {
 		return fmt.Errorf("hardware query failed: %w", err)

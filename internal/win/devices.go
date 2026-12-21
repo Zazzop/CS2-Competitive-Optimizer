@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Zazzop/cs2opt/internal/cli"
+	"github.com/Zazzop/cs2opt/internal/core"
 	"github.com/Zazzop/cs2opt/internal/journal"
 	"github.com/Zazzop/cs2opt/internal/win/pnp"
 )
@@ -202,7 +203,7 @@ func runDevices(c *cli.Ctx, args []string) error {
 	for _, d := range targets {
 		d := d
 		err := ss.Do(c, kindDevice, "device "+d.InstanceID, d, map[string]string{"state": "removed"}, func() error {
-			_, err := c.Run.Run(c, "pnputil.exe", "/remove-device", d.InstanceID)
+			_, err := c.Run.Run(core.WithTimeout(c, core.TimeoutChange), "pnputil.exe", "/remove-device", d.InstanceID)
 			return err
 		})
 		if err != nil {

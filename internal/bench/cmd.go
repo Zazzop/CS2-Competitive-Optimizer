@@ -50,7 +50,8 @@ func Commands() []*cli.Command {
 // presentMonRunner executes PresentMon (blocking); swapped in tests to
 // write a synthetic CSV instead of capturing.
 var presentMonRunner = func(c *cli.Ctx, exe string, args []string) error {
-	out, err := c.Run.Run(c, exe, args...)
+	// PresentMon ends by itself after --delay + --timed (at most 32 minutes).
+	out, err := c.Run.Run(core.WithTimeout(c, 40*time.Minute), exe, args...)
 	if err != nil {
 		return fmt.Errorf("PresentMon failed: %w (%s)", err, strings.TrimSpace(string(out)))
 	}

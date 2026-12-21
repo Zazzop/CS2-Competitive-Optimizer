@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Zazzop/cs2opt/internal/core"
 )
@@ -343,5 +344,38 @@ func TestCtrlCDuringApplyStillReverts(t *testing.T) {
 	err := ss.Do(ctx, "test-ctx", "x", 1, 2, func() error { cancel(); return ctx.Err() })
 	if !errors.Is(err, context.Canceled) || seen != nil || ss.Entries[0].State != Reverted {
 		t.Fatalf("err=%v revert ctx err=%v state=%s", err, seen, ss.Entries[0].State)
+	}
+}
+
+// Session ids of the same second differ only in random digits. --all and
+// --last must still go back in the real order, or the oldest value is lost.
+func TestSessionsOfOneSecondKeepTheirOrder(t *testing.T) {
+	st, reg := newStore(t)
+	ctx := context.Background()
+	for i := uint32(1); i <= 8; i++ {
+		ss := st.Begin("test")
+		ss.ID = "20261222-120000-" + string("73519f0c"[i-1])
+		ss.path = filepath.Join(st.Dir, ss.ID+".json")
+		ss.Created = time.Date(2026, 12, 22, 12, 0, 0, int(i)*1e6, time.UTC)
+		if _, err := SetRegistry(ctx, ss, reg, "HKCU", testPath, "Value", core.Dword(i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(st.Dir, "20261222-110000-aaaaaa.json"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	all, err := st.Sessions()
+	if err != nil || len(all) != 8 || len(st.Unreadable) != 1 {
+		t.Fatalf("%d sessions, unreadable %v, %v", len(all), st.Unreadable, err)
+	}
+	for i, ss := range all {
+		ss.Rollback(ctx)
+		want := core.Dword(uint32(7 - i))
+		if i == 7 {
+			want = core.Absent()
+		}
+		if v, _ := reg.Get("HKCU", testPath, "Value"); !v.Equal(want) {
+			t.Fatalf("after %d rollbacks: %v, want %v", i+1, v, want)
+		}
 	}
 }
