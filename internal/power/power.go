@@ -22,6 +22,8 @@ import (
 
 const module = "power"
 
+const src9Erza = "https://github.com/9Erza/CS2-Optimization-Guide"
+
 // Built-in scheme GUIDs (Microsoft). AMD Ryzen Balanced came with old AMD
 // chipset drivers only; its GUID is from community sources (UNVERIFIED).
 const (
@@ -99,7 +101,9 @@ type State struct {
 	ActiveName    string   `json:"activeName"`
 	Schemes       []Scheme `json:"schemes"`
 	ModernStandby *bool    `json:"modernStandby,omitempty"`
-	Notes         []string `json:"notes,omitempty"`
+	// X3DLayout is set on AMD X3D CPUs (hw.X3DLayout).
+	X3DLayout hw.X3DLayout `json:"x3dLayout,omitempty"`
+	Notes     []string     `json:"notes,omitempty"`
 }
 
 func (s State) CSV() ([]string, [][]string) {
@@ -109,6 +113,19 @@ func (s State) CSV() ([]string, [][]string) {
 	}
 	return []string{"guid", "name", "builtin", "active"}, rows
 }
+
+// x3dNote: AMD parks the CCD without V-Cache through the Balanced plan's core
+// parking; High performance keeps every core awake.
+const x3dNote = "this CPU has 3D V-Cache on one of its two CCDs. Windows parks the other CCD for games only on the Balanced plan; High performance and Ultimate keep all cores awake, so CS2 can land on the slower CCD (" + srcX3DPlan + ")"
+
+const srcX3DPlan = "https://www.xda-developers.com/your-high-performance-power-plan-might-be-hurting-your-cpus-gaming-performance/"
+
+// parksCCD reports a CPU that needs the Balanced plan, or may need it.
+func (s State) parksCCD() bool {
+	return s.X3DLayout == hw.X3DOneOf2 || s.X3DLayout == hw.X3DUnknown
+}
+
+func (s State) highPlan() bool { return s.Active == GUIDHigh || s.Active == GUIDUltimate }
 
 // Read collects the current state.
 func Read(c *cli.Ctx) (State, error) {
@@ -133,6 +150,10 @@ func Read(c *cli.Ctx) (State, error) {
 	}
 	if st.Active == "" {
 		return st, errors.New("could not determine the active power scheme")
+	}
+	st.X3DLayout = hw.LayoutOf(hw.CPUName(c.Reg), 0)
+	if st.parksCCD() {
+		st.Notes = append(st.Notes, x3dNote)
 	}
 	if ms, err := modernStandby(); err == nil {
 		st.ModernStandby = &ms
@@ -171,7 +192,7 @@ func runShow(c *cli.Ctx, args []string) error {
 		for _, n := range st.Notes {
 			u.Info("%s", n)
 		}
-		u.Info("Power plans are opt-in only (class B — measure with 'cs2opt benchmark compare'): cs2opt power set --plan high --apply")
+		u.Info("cs2opt changes the plan only when you ask for it. In one CS2 test (7800X3D, April 2026) Balanced, High performance and Ultimate were equal: %s", src9Erza)
 	})
 }
 
@@ -240,8 +261,9 @@ func saveCreated(c *cli.Ctx, m map[string]string) {
 
 func runSet(c *cli.Ctx, args []string) error {
 	fs := c.Flags("power set", "Opt-in only. Switches the active plan; 'cs2opt rollback' restores the previous one (and deletes a plan this tool duplicated).\n"+
-		"Class B: desktop Zen 3 X3D boosts fine on Balanced — benchmark before/after and keep the change only if P1 improves.")
+		"Class C on desktops: in one CS2 test (7800X3D, April 2026) Balanced, High performance and Ultimate were equal. Benchmark before and after.")
 	plan := fs.String("plan", "", "high | ultimate | balanced | amd-balanced")
+	force := fs.Bool("force", false, "allow high/ultimate on an X3D CPU that relies on the Balanced plan")
 	if err := cli.Parse(fs, args, false); err != nil {
 		return err
 	}
@@ -255,6 +277,10 @@ func runSet(c *cli.Ctx, args []string) error {
 	}
 	if st.ModernStandby != nil && *st.ModernStandby && (base == GUIDHigh || base == GUIDUltimate) {
 		return errors.New("this PC uses Modern Standby (S0): Windows only allows Balanced-derived plans, and forcing High Performance/Ultimate is not supported. Use Settings › System › Power › Power mode = Best performance instead")
+	}
+	highTarget := base == GUIDHigh || base == GUIDUltimate
+	if highTarget && st.parksCCD() && !*force {
+		return fmt.Errorf("not switched: %s. Add --force to do it anyway, and compare with 'cs2opt benchmark'", x3dNote)
 	}
 	present := map[string]bool{}
 	for _, s := range st.Schemes {
@@ -276,6 +302,9 @@ func runSet(c *cli.Ctx, args []string) error {
 		}
 	}
 	p := cli.Plan{Title: "Power plan", Warning: "Power plan changes are opt-in and never part of automatic profiles. Undo: cs2opt rollback <session> --apply"}
+	if highTarget && st.parksCCD() {
+		p.Warning += "\n" + x3dNote
+	}
 	if target != st.Active || needDuplicate {
 		to := known[base]
 		if needDuplicate {
@@ -324,14 +353,19 @@ func Findings(c *cli.Ctx) ([]advice.Finding, error) {
 
 // Analyze is the pure evaluation.
 func Analyze(st State) []advice.Finding {
-	f := advice.Finding{ID: "power.plan", Module: module, Title: "Active power plan", Severity: advice.Info, Class: advice.ClassHardware,
+	f := advice.Finding{ID: "power.plan", Module: module, Title: "Active power plan", Severity: advice.Info, Class: advice.ClassNeutral,
 		Current: fmt.Sprintf("%s (%s)", st.ActiveName, st.Active),
-		Detail:  "Opt-in only. Effect is hardware-dependent: measure with 'cs2opt benchmark run' before and after; keep only if P1 improves beyond noise."}
+		Detail:  "No reason to change it for CS2: in one test (7800X3D, April 2026) Balanced, High performance and Ultimate were equal. cs2opt never changes the plan by itself.",
+		Sources: []string{src9Erza}}
 	if st.ModernStandby != nil && *st.ModernStandby {
 		f.Detail = "Modern Standby system: only Balanced-derived plans are allowed. For more performance use Settings › System › Power › Power mode = Best performance."
 		f.Sources = []string{"https://learn.microsoft.com/en-us/windows/win32/Power/power-policy-settings"}
-	} else if st.Active == GUIDBalanced {
-		f.Detail += " Opt-in, manual only: cs2opt power set --plan high (benchmark before/after)."
+	} else if st.parksCCD() {
+		f.Class, f.Detail, f.Sources = advice.ClassHardware, x3dNote, []string{srcX3DPlan}
+		if st.highPlan() {
+			f.Severity, f.Title, f.Expected = advice.Warning, "High performance plan on an X3D CPU that needs Balanced", "Balanced"
+			f.Fix = "cs2opt power set --plan balanced"
+		}
 	}
 	if st.Active == GUIDPowerSaver {
 		f.Severity, f.Class, f.Title = advice.Warning, advice.ClassProven, "Power saver plan is active"

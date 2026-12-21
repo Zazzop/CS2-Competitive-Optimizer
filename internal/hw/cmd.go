@@ -3,6 +3,7 @@ package hw
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/Zazzop/cs2opt/internal/advice"
 	"github.com/Zazzop/cs2opt/internal/cli"
@@ -167,12 +168,17 @@ func Analyze(in *Info) []advice.Finding {
 	case "platform-limit":
 		add(advice.Finding{ID: "hw.ram.xmp", Title: "Memory runs at the CPU's official max speed", Severity: advice.Info, Class: advice.ClassHardware, Current: m.XMPNote})
 	}
-	if in.CPU.DualCCDX3D {
+	const guide = "https://www.tomshardware.com/news/amd-ryzen-7000x3d-install-guide"
+	switch in.CPU.X3DLayout {
+	case X3DOneOf2:
 		add(advice.Finding{ID: "hw.cpu.dual-ccd-x3d", Title: "Dual-CCD X3D CPU needs AMD's V-Cache scheduling", Severity: advice.Info, Class: advice.ClassProven,
-			Current: in.CPU.Name, Expected: "AMD chipset driver + Game Mode ON + Balanced plan; do not force all cores unparked", Detail: in.CPU.Note,
-			Fix: "cs2opt gpu gamemode --enable"})
-	} else if in.CPU.X3D {
-		add(advice.Finding{ID: "hw.cpu.x3d", Title: "Single-CCD X3D CPU", Severity: advice.OK, Class: advice.ClassProven, Current: in.CPU.Name, Detail: in.CPU.Note})
+			Current: in.CPU.Name, Expected: "AMD chipset driver, Game Mode on, Xbox Game Bar installed, Balanced plan", Detail: in.CPU.Note,
+			Fix: "cs2opt gpu gamemode --enable", Sources: []string{guide}})
+	case X3DUnknown:
+		add(advice.Finding{ID: "hw.cpu.x3d-unknown", Title: "X3D CPU with an unknown V-Cache layout", Severity: advice.Info, Class: advice.ClassHardware,
+			Current: in.CPU.Name, Detail: in.CPU.Note, Sources: []string{guide}})
+	case X3DSingle, X3DBoth:
+		add(advice.Finding{ID: "hw.cpu.x3d", Title: "X3D CPU: no core parking needed", Severity: advice.OK, Class: advice.ClassProven, Current: in.CPU.Name, Detail: in.CPU.Note})
 	}
 	if in.Hybrid {
 		add(advice.Finding{ID: "hw.gpu.hybrid", Title: "Hybrid graphics (iGPU + dGPU) detected", Severity: advice.Suggest, Class: advice.ClassHardware,
@@ -183,9 +189,22 @@ func Analyze(in *Info) []advice.Finding {
 			Current: "S0 Low Power Idle", Detail: "Windows only allows Balanced-derived plans here; use Settings › System › Power › Power mode = Best performance instead of High Performance/Ultimate.",
 			Sources: []string{"https://learn.microsoft.com/en-us/windows/win32/Power/power-policy-settings"}})
 	}
-	if !in.OS.Windows11 && in.OS.Build > 0 && in.OS.Build < 19041 {
-		add(advice.Finding{ID: "hw.os.old", Title: "Old Windows 10 build", Severity: advice.Suggest, Class: advice.ClassHardware,
-			Current: fmt.Sprint(in.OS.Build), Expected: "Windows 10 22H2 or Windows 11"})
+	if sup, ok := SupportOf(in.OS.Build, in.OS.Edition, time.Now()); ok {
+		f := advice.Finding{ID: "hw.os.support", Title: "Windows security updates", Severity: advice.OK, Class: advice.ClassProven,
+			Current: strings.TrimSpace(in.OS.DisplayVersion + " build " + fmt.Sprint(in.OS.Build)), Detail: sup.Text,
+			Sources: []string{"https://learn.microsoft.com/en-us/windows/release-health/windows11-release-information",
+				"https://support.faceit.com/hc/en-us/articles/23117181142556-Windows-Security-Requirements-FAQ"}}
+		switch sup.State {
+		case SupportEnded:
+			f.Severity, f.Title, f.Expected, f.Fix = advice.Warning, "This Windows version gets no more security updates", "Windows 11 25H2 or 26H2", "cs2opt windows update"
+		case SupportEnding:
+			f.Severity, f.Title, f.Expected, f.Fix = advice.Suggest, "Security updates for this Windows version end soon", "Windows 11 25H2 or 26H2", "cs2opt windows update"
+		case SupportESU:
+			f.Severity, f.Title, f.Expected = advice.Suggest, "Windows 10 needs Extended Security Updates", "ESU enabled (Settings > Windows Update), or Windows 11"
+		case SupportUnknown:
+			f.Severity = advice.Info
+		}
+		add(f)
 	}
 	return fs
 }

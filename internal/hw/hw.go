@@ -55,10 +55,11 @@ type CPU struct {
 	MaxMHz  int    `json:"maxMhz"`
 	L3MB    int    `json:"l3Mb"`
 	X3D     bool   `json:"x3d"`
-	// DualCCDX3D is true for 7900X3D/7950X3D/9900X3D/9950X3D, where only one
-	// CCD carries the V-Cache and AMD's driver parks the other during games.
-	DualCCDX3D bool   `json:"dualCcdX3d"`
-	Note       string `json:"note,omitempty"`
+	// DualCCDX3D is true where only one of two CCDs carries the V-Cache and
+	// AMD's driver parks the other during games (see x3dLayouts).
+	DualCCDX3D bool      `json:"dualCcdX3d"`
+	X3DLayout  X3DLayout `json:"x3dLayout,omitempty"`
+	Note       string    `json:"note,omitempty"`
 	// MaxMemMTs is the CPU's official maximum memory speed (from a built-in
 	// family table; 0 = unknown).
 	MaxMemMTs  int    `json:"maxMemMts,omitempty"`
@@ -362,8 +363,6 @@ func NVIDIAVersion(win string) string {
 
 // ---------------------------------------------------------------- CPU
 
-var dualCCDX3D = []string{"7900X3D", "7950X3D", "9900X3D", "9950X3D"}
-
 // AnalyzeCPU fills derived CPU facts.
 func AnalyzeCPU(name, maker string, cores, threads, maxMHz, l3KB int) CPU {
 	c := CPU{Name: strings.Join(strings.Fields(name), " "), Cores: cores, Threads: threads, MaxMHz: maxMHz, L3MB: l3KB / 1024}
@@ -376,19 +375,8 @@ func AnalyzeCPU(name, maker string, cores, threads, maxMHz, l3KB int) CPU {
 	default:
 		c.Vendor = "Other"
 	}
-	if strings.Contains(strings.ToUpper(c.Name), "X3D") {
-		c.X3D = true
-		for _, m := range dualCCDX3D {
-			if strings.Contains(strings.ToUpper(c.Name), m) {
-				c.DualCCDX3D = true
-			}
-		}
-		if c.DualCCDX3D {
-			c.Note = "dual-CCD X3D: only one CCD has 3D V-Cache. Keep the AMD chipset driver (3D V-Cache Performance Optimizer), Windows Game Mode ON and the Balanced power plan so CS2 is scheduled on the V-Cache CCD. Do not force-unpark cores."
-		} else {
-			c.Note = "single-CCD X3D: all cores share the V-Cache, no CCD parking or special scheduling is needed."
-		}
-	}
+	c.X3DLayout = LayoutOf(c.Name, cores)
+	c.X3D, c.DualCCDX3D, c.Note = c.X3DLayout != X3DNone, c.X3DLayout == X3DOneOf2, c.X3DLayout.note()
 	c.MaxMemMTs, c.MaxMemType = OfficialMaxMemory(c.Name)
 	if c.Vendor == "Intel" && c.MaxMemType == "DDR5" && !ultra2xRe.MatchString(c.Name) {
 		c.MaxMemDDR4 = 3200

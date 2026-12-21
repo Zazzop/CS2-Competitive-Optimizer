@@ -7,6 +7,7 @@ import (
 
 	"github.com/Zazzop/cs2opt/internal/cli"
 	"github.com/Zazzop/cs2opt/internal/core"
+	"github.com/Zazzop/cs2opt/internal/hw"
 )
 
 const (
@@ -62,7 +63,6 @@ type ChipsetReport struct {
 var (
 	amdKey   = regexp.MustCompile(`(?i)AMD (PSP|GPIO|SMBus|I2C|PCI|PPM Provisioning|3D V-Cache|Special Tools|Ryzen Power|Chipset)`)
 	intelKey = regexp.MustCompile(`(?i)Intel\(R\) .*(SMBus|LPC|eSPI|Management Engine|Serial IO|Chipset|PCI Express Root Port|Dynamic Tuning|GNA|Thermal)`)
-	dualX3D  = regexp.MustCompile(`(?i)Ryzen 9 (7900X3D|7950X3D|9900X3D|9950X3D)`)
 )
 
 func uninstallEntry(reg core.Registry, pattern *regexp.Regexp) string {
@@ -111,7 +111,7 @@ func BuildChipsetReport(h HWInfo, reg core.Registry) ChipsetReport {
 			r.Laptop = true
 		}
 	}
-	r.DualCCDX3D = dualX3D.MatchString(h.CPU)
+	r.DualCCDX3D = hw.LayoutOf(h.CPU, 0) == hw.X3DOneOf2
 	if r.Laptop {
 		r.Recommendations = append(r.Recommendations, "Laptop: prefer the OEM's support page for chipset/power drivers (OEM-customised); "+
 			fmt.Sprintf("board %s %s", h.BoardMfg, h.BoardProduct))

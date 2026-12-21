@@ -5,9 +5,11 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Zazzop/cs2opt/internal/cli"
 	"github.com/Zazzop/cs2opt/internal/core"
+	"github.com/Zazzop/cs2opt/internal/hw"
 	"github.com/Zazzop/cs2opt/internal/win/pnp"
 )
 
@@ -169,18 +171,19 @@ func TPMState(devs []pnp.Device) string {
 
 // Analysis is the result of `windows analyze`.
 type Analysis struct {
-	OS               OSInfo           `json:"os"`
-	PendingReboot    []string         `json:"pendingReboot"`
-	SystemDrive      string           `json:"systemDrive"`
-	FreeBytes        uint64           `json:"freeBytes"`
-	TotalBytes       uint64           `json:"totalBytes"`
-	SystemProtection string           `json:"systemProtection"`
-	ProtectionNote   string           `json:"systemProtectionNote"`
-	Security         Security         `json:"security"`
-	TweaksApplied    int              `json:"tweaksApplied"`
-	TweaksTotal      int              `json:"tweaksTotal"`
-	Placebo          []PlaceboFinding `json:"placeboTweaks"`
-	Warnings         []string         `json:"warnings"`
+	OS               OSInfo             `json:"os"`
+	Support          *hw.WindowsSupport `json:"support,omitempty"`
+	PendingReboot    []string           `json:"pendingReboot"`
+	SystemDrive      string             `json:"systemDrive"`
+	FreeBytes        uint64             `json:"freeBytes"`
+	TotalBytes       uint64             `json:"totalBytes"`
+	SystemProtection string             `json:"systemProtection"`
+	ProtectionNote   string             `json:"systemProtectionNote"`
+	Security         Security           `json:"security"`
+	TweaksApplied    int                `json:"tweaksApplied"`
+	TweaksTotal      int                `json:"tweaksTotal"`
+	Placebo          []PlaceboFinding   `json:"placeboTweaks"`
+	Warnings         []string           `json:"warnings"`
 }
 
 // DiskFree is swapped in tests.
@@ -207,8 +210,11 @@ func Analyze(c *cli.Ctx) Analysis {
 	}
 	a.TweaksTotal = len(catalog)
 	a.Placebo = FindPlacebo(c.Reg)
-	if a.OS.Build > 0 && a.OS.Build < 22000 {
-		a.Warnings = append(a.Warnings, "Windows 10: FACEIT has announced Windows 11 as a requirement (date UNVERIFIED) — plan an upgrade")
+	if s, ok := hw.SupportOf(a.OS.Build, a.OS.Edition, time.Now()); ok {
+		a.Support = &s
+		if s.State == hw.SupportEnded || s.State == hw.SupportEnding || s.State == hw.SupportESU {
+			a.Warnings = append(a.Warnings, s.Text)
+		}
 	}
 	if a.Security.SecureBoot != "on" {
 		a.Warnings = append(a.Warnings, "Secure Boot is not on — FACEIT AC requires it (enable in UEFI firmware setup; cs2opt does not change it)")
@@ -245,6 +251,13 @@ func human(b uint64) string {
 	return fmt.Sprintf("%.1f %ciB", float64(b)/float64(div), "KMGTPE"[exp])
 }
 
+func supportText(s *hw.WindowsSupport) string {
+	if s == nil {
+		return "not checked (Windows Server)"
+	}
+	return s.State + ": " + s.Text
+}
+
 func runAnalyze(c *cli.Ctx, args []string) error {
 	fs := c.Flags("windows analyze", "")
 	if err := cli.Parse(fs, args, false); err != nil {
@@ -263,6 +276,7 @@ func runAnalyze(c *cli.Ctx, args []string) error {
 		u.KV([][2]string{
 			{"Product", fmt.Sprintf("%s (%s)", a.OS.Product, a.OS.Edition)},
 			{"Version", fmt.Sprintf("%s build %d.%d", a.OS.Version, a.OS.Build, a.OS.UBR)},
+			{"Security updates", supportText(a.Support)},
 			{"Pending reboot", reboot},
 			{"Free space " + a.SystemDrive, fmt.Sprintf("%s of %s", human(a.FreeBytes), human(a.TotalBytes))},
 			{"System Protection", a.SystemProtection + " — " + a.ProtectionNote},

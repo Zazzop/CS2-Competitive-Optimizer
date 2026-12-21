@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Zazzop/cs2opt/internal/cli"
 	"github.com/Zazzop/cs2opt/internal/core"
@@ -309,5 +310,79 @@ func TestIntelDDR4OnDDR5Platform(t *testing.T) {
 	m := AnalyzeMemory([]DIMM{dimm("DIMM_A2", 2133, 3600, 26), dimm("DIMM_B2", 2133, 3600, 26)}, c, false)
 	if m.XMP != "likely-on" {
 		t.Errorf("DDR4-3600 on Raptor Lake = %s (%s)", m.XMP, m.XMPNote)
+	}
+}
+
+func TestX3DLayouts(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		cores int
+		want  X3DLayout
+	}{
+		{"AMD Ryzen 9 7900X3D 12-Core Processor", 12, X3DOneOf2},
+		{"AMD Ryzen 9 9900X3D 12-Core Processor", 0, X3DOneOf2},
+		{"AMD Ryzen 9 9950X3D 16-Core Processor", 16, X3DOneOf2},
+		{"AMD Ryzen 9 9950X3D2 Dual Edition 16-Core Processor", 16, X3DBoth},
+		{"AMD Ryzen 9 9955HX3D 16-Core Processor", 16, X3DOneOf2},
+		{"AMD Ryzen 9 7945HX3D with Radeon Graphics", 16, X3DOneOf2},
+		{"AMD Ryzen 5 7600X3D 6-Core Processor", 6, X3DSingle},
+		{"AMD Ryzen 7 9850X3D 8-Core Processor", 8, X3DSingle},
+		{"AMD Ryzen 7 5700X3D 8-Core Processor", 0, X3DSingle}, // core count from the name
+		{"AMD Ryzen 7 4321X3D", 0, X3DUnknown},
+		{"AMD Ryzen 9 1234X3D 24-Core Processor", 24, X3DUnknown},
+		{"AMD Ryzen 9 9950X 16-Core Processor", 16, X3DNone},
+		{"Intel(R) Core(TM) i7-10750H CPU @ 2.60GHz", 6, X3DNone},
+	} {
+		if got := LayoutOf(c.name, c.cores); got != c.want {
+			t.Errorf("%s = %q, want %q", c.name, got, c.want)
+		}
+	}
+	both := AnalyzeCPU("AMD Ryzen 9 9950X3D2 Dual Edition 16-Core Processor", "AuthenticAMD", 16, 32, 4300, 196608)
+	if !both.X3D || both.DualCCDX3D || strings.Contains(both.Note, "single") {
+		t.Errorf("9950X3D2 = %+v", both)
+	}
+	unknown := AnalyzeCPU("AMD Ryzen 9 1234X3D 24-Core Processor", "AuthenticAMD", 24, 48, 4300, 0)
+	if unknown.DualCCDX3D || !strings.Contains(unknown.Note, "not known") {
+		t.Errorf("an unknown model must be called unknown: %+v", unknown)
+	}
+}
+
+func TestWindowsSupport(t *testing.T) {
+	now := time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		build   int
+		edition string
+		now     time.Time
+		state   string
+		text    string
+	}{
+		{26300, "Core", now, SupportOK, "26H2"},
+		{28000, "Professional", now, SupportOK, "26H1"},
+		{26200, "Professional", now, SupportOK, "12 October 2027"},
+		{26200, "Professional", day(2027, 8, 1), SupportEnding, "only until"},
+		{26200, "Professional", day(2027, 10, 13), SupportEnded, "no more"},
+		{26100, "Core", now, SupportEnded, "Home and Pro"},
+		{26100, "CoreSingleLanguage", now, SupportEnded, ""},
+		{26100, "ProfessionalWorkstation", now, SupportEnded, ""},
+		{26100, "Enterprise", now, SupportOK, "12 October 2027"},
+		{26100, "Education", now, SupportOK, ""},
+		{26100, "EnterpriseS", now, SupportUnknown, "LTSC"},
+		{26100, "IoTEnterpriseS", now, SupportUnknown, "LTSC"},
+		{22631, "Professional", now, SupportEnded, ""},
+		{19045, "Core", now, SupportESU, "October 2027"},
+		{19044, "Professional", now, SupportEnded, "22H2 with ESU"},
+		{26999, "Professional", now, SupportUnknown, "Insider"},
+	} {
+		s, ok := SupportOf(c.build, c.edition, c.now)
+		if !ok || s.State != c.state || !strings.Contains(s.Text, c.text) {
+			t.Errorf("%d %s = %+v %v, want %s", c.build, c.edition, s, ok, c.state)
+		}
+	}
+	if _, ok := SupportOf(26100, "ServerDatacenter", now); ok {
+		t.Error("Windows Server must not be judged by the client table")
+	}
+	fs := Analyze(&Info{OS: OSInfo{Build: 26100, Edition: "Professional", DisplayVersion: "24H2"}})
+	if len(fs) != 1 || fs[0].Severity != "warning" || fs[0].Fix == "" {
+		t.Errorf("24H2 Pro finding = %+v", fs)
 	}
 }
