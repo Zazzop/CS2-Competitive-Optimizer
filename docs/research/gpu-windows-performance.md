@@ -18,6 +18,17 @@ Hard rules applied throughout:
 
 ---
 
+**Corrections, 2026-12-21.** The text below is the original report. These points have changed since:
+
+- §2: the workshop map 3240880604 ("CS2 FPS Benchmark Dust2") works. Players posted results in December 2026; the "removed / incompatible" banner is shown to anonymous visitors on other CS2 maps too. `map_workshop`, `timedemo` and `playdemo` exist in CS2 1.42.0.2.
+- §2: three runs and a fixed 3% limit are not enough. See [BENCHMARK_METHODOLOGY.md](../BENCHMARK_METHODOLOGY.md) for the current method.
+- §8.1 HAGS: one CS2 test (RX 9070 XT, Windows 11, April 2026) measured +0.7% average FPS with it on, which is noise.
+- §8.3 windowed-game optimization is class C: no CS2 measurement was found.
+- §8.11 power plans are class C on desktops: Balanced, High performance and Ultimate were equal in one CS2 test (7800X3D, April 2026).
+- §11: exclusive fullscreen is class B, not A. FPS is the same as borderless within noise, and the latency depends on PresentMode.
+- §11.4: 1280x960 is used by 65% of 966 tracked pros, 1024x768 and 1920x1080 by 9% each (ProSettings.net, 21 December 2026).
+- The NVIDIA Control Panel was retired in May 2026 (driver 610.47). Its settings are in the NVIDIA App.
+
 ## 0. Most important implementation facts (TL;DR)
 
 | # | Fact | Source / evidence |

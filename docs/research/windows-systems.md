@@ -3,6 +3,14 @@
 Author: Subagent 3 (Windows Systems & Security). Date: 2026-12-16. Target: Windows 10 22H2 and Windows 11 23H2/24H2/25H2, x64.
 Companion file: `tweaks.json` (32 registry tweaks, validated: unique ids, enums, HKCU/HKLM only, DWORD/SZ only, https sources).
 
+**Corrections, 2026-12-21.** The text below is the original report. These points have changed since:
+
+- `tweaks.json` now offers 29 tweaks (A 3, B 8, C 18). `power-throttling-off`, `mmcss-system-responsiveness-10` and `global-timer-resolution-requests` are marked `retired`: not offered, still restorable. Game DVR is B, windowed-game optimization C.
+- §2: the two Compatibility Appraiser tasks are no longer switched off. Windows Update uses their result to offer the next Windows version.
+- §5: the exact 125 Hz limit for background raw input comes from user reports; Microsoft gives no number.
+- §15: FACEIT's own FAQ (updated 1 October 2026) says: Windows 10 needs 22H2 with Extended Security Updates from 14 October 2026, and Windows 11 is required from October 2027. It does not list Memory Integrity (HVCI) as a requirement. Keep it on anyway: it protects Windows.
+- Windows switches to new Secure Boot certificates in 2026. cs2opt reads the state ([Microsoft](https://support.microsoft.com/en-us/servicing/os/secure-boot/2025/09/registry-key-updates-for-secure-boot-windows-devices-with-it-managed-updates)) and never changes it.
+
 **Legend.** **MS** = Microsoft Learn/Support (primary). **COMM** = reputable community or third-party source. **LOCAL** = verified on the research machine (Win11 Enterprise 26300, tr-TR regional format, en-GB UI). **UNVERIFIED** = could not confirm from a primary source.
 
 ## 0. Tweak classes used in `tweaks.json`

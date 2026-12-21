@@ -40,3 +40,9 @@ jobs:
           ./bin/cs2opt.exe version
           if ($LASTEXITCODE) { exit 1 }
           ./bin/cs2opt.exe cs2 launch analyze --options "-novid -high +cl_updaterate 128 -freq 240"
+
+      - name: Apply and roll back for real
+        run: ./.github/real-run.ps1
+
+      - name: The combined network query agrees with the single commands
+        run: go test -tags integration -run TestLiveSnapshot -v ./internal/netx

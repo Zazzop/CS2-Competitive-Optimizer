@@ -7,10 +7,10 @@ This document is the evidence base for every change cs2opt can make. Three resea
 | GPU, CPU, Windows performance, benchmarking, CS2 config | [research/gpu-windows-performance.md](research/gpu-windows-performance.md) |
 | CS2 networking, SDR, latency, bufferbloat, DNS, WARP, NIC | [research/network.md](research/network.md) |
 | Windows services, tasks, startup, debloat, repair, USB, rollback, anti-cheat | [research/windows-systems.md](research/windows-systems.md) |
-| Machine-readable registry tweak catalog (32 entries) | [research/tweaks.json](research/tweaks.json) |
+| Machine-readable registry tweak catalog (29 entries, 3 retired) | [research/tweaks.json](research/tweaks.json) |
 | Valve SDR relay config snapshot (2026-12-16) | [research/sdrconfig-sample.json](research/sdrconfig-sample.json) |
 
-Research date: 2026-12-16. Valve, NVIDIA and Microsoft change behaviour with updates; re-verify the items marked UNVERIFIED in the reports before relying on them.
+Research date: 2026-12-16, corrected on 2026-12-21. The corrections are listed at the top of each report. Valve, NVIDIA and Microsoft change behaviour with updates; re-verify the items marked UNVERIFIED in the reports before relying on them.
 
 ## Classification
 
@@ -32,8 +32,9 @@ Confidence: **High** = primary source or observed; **Med** = primary source for 
 | MMCSS `Tasks\Games` "GPU Priority" | Documented as "not yet used" | same |
 | `NetworkThrottlingIndex = FFFFFFFF` | Only throttles while MMCSS multimedia playback is active; CS2 sends 64–128 packets/s, well under the 10k pps cap | network §7.4 |
 | Nagle / `TcpAckFrequency` / `TCPNoDelay` | TCP only; CS2 game traffic is UDP | network §7.4 |
-| `-threads N`, `-high`, `-novid`, `+cl_updaterate` launch options | Harmful, redundant or ignored in CS2 | [Launch options](#launch-options) |
-| bcdedit timer tweaks, disabling VBS/HVCI | Placebo or harmful, and breaks FACEIT | windows §15–16 |
+| `-threads N`, `-high`, `-novid`, `+cl_updaterate` launch options | Redundant or ignored in CS2 | [Launch options](#launch-options) |
+| bcdedit timer tweaks | Microsoft marks them "should only be used for debugging". FACEIT support asks players to turn `useplatformclock` off. `scan` as administrator warns when one is set | [Microsoft](https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/bcdedit--set), [FACEIT](https://support.faceit.com/hc/en-us/articles/14605964372124) |
+| Disabling VBS | FACEIT needs it for some accounts, and it protects Windows | windows §15–16 |
 | Kernel-driver CPU temperature readers (WinRing0) | On Microsoft's vulnerable driver blocklist | gpu §9.3 |
 | "CS2 video.txt" files from GitHub with `r_citadel_*` keys | Deadlock configs, not CS2 | gpu §11 |
 | DNS change to lower in-game ping | DNS affects name resolution only, never an established game connection | network §5 |
@@ -45,19 +46,20 @@ Confidence: **High** = primary source or observed; **Med** = primary source for 
 | PresentMon capture: Avg / P1 / P0.1 / bottleneck / cap / PresentMode | A | `benchmark` | n/a |
 | nvidia-smi telemetry + throttle reasons | A | `gpu telemetry`, `gpu vf` | n/a |
 | Latest-driver check (NVIDIA lookup; AMD/Intel link) | A/B | `gpu driver` | n/a |
-| Reflex On, V-Sync off, exclusive fullscreen (cs2_video.txt) | A | `pro apply` | file restore |
+| Reflex On, V-Sync off (cs2_video.txt) | A | `pro apply` | file restore |
+| Exclusive fullscreen (cs2_video.txt) | B: average FPS +0.9% against borderless in one test, which is noise; latency depends on PresentMode | `pro apply` | file restore |
 | Refresh rate = monitor maximum | A | `pro apply`, `cs2 video analyze` | file restore |
-| Windowed-games optimization (borderless DX11 only; merge string) | A/C | `gpu hwaccel`, tweaks | restore value |
+| Windowed-games optimization (borderless DX11 only; merge string) | C, no CS2 measurement | `gpu hwaccel`, tweaks | restore value |
 | Per-app GPU preference = high performance (hybrid laptops only) | B | `gpu hwaccel` | restore value |
 | Game Mode on (needed for dual-CCD X3D core parking) | C (A for dual-CCD X3D) | `gpu gamemode` | restore value |
 | GPU efficiency profile (`nvidia-smi -lgc` + `-pl`) when CPU-bound | B | `gpu undervolt --apply` (opt-in) | `-rgc`, default `-pl`; lost on reboot |
 | V/F curve undervolt | B | `gpu undervolt --guide` (manual Afterburner workflow) | user |
-| High Performance / Ultimate power plan (not on Modern Standby) | B | `power set` (opt-in, measure) | previous plan restored |
-| HAGS toggle | C/E | `gpu hags` (opt-in, measure, reboot) | restore value |
+| High Performance / Ultimate power plan (not on Modern Standby, not on X3D CPUs with two core groups) | C: equal to Balanced in one CS2 test (7800X3D, April 2026) | `power set` (opt-in, measure) | previous plan restored |
+| HAGS toggle | C/E: +0.7% average FPS with it on in one CS2 test (RX 9070 XT, April 2026), which is noise | `gpu hags` (opt-in, measure, reboot) | restore value |
 | Shader cache clear | C/D | `gpu shadercache --clear` (troubleshooting only) | regenerates; temporary stutter |
 | `fps_max` cap below P1 for stable pacing | B | `pro apply stable-frametime --fps-cap N` | file restore |
 | IFEO `CpuPriorityClass` for cs2.exe | E | `system processes --priority --persist` (experimental) | delete key |
-| Core parking, Win32PrioritySeparation, GlobalTimerResolutionRequests | C/E | not applied | — |
+| Core parking, Win32PrioritySeparation, GlobalTimerResolutionRequests, PowerThrottlingOff, SystemResponsiveness | C/E | not applied (the last three were offered until 1.0.0 and can still be rolled back) | n/a |
 
 Details: [research/gpu-windows-performance.md §12](research/gpu-windows-performance.md).
 
@@ -72,7 +74,7 @@ Details: [research/gpu-windows-performance.md §12](research/gpu-windows-perform
 | NIC power-off disabled | B | Med | `network nic tune` |
 | EEE / Green Ethernet off | B | Low | `network nic tune` |
 | Interrupt moderation off | B/E | Med | `network nic tune --experimental` |
-| QoS DSCP 46 for cs2.exe | B/E | Low | not applied by default |
+| QoS DSCP 46 for cs2.exe | B/E | Low | not applied by default. Microsoft maps DSCP 46 to the Wi-Fi *video* queue, not voice; it only marks your upload |
 | POP blocker (exact relay IPs only, never Steam CM IPs, ≥ 2 POPs kept) | E | Med | `network blocker` (opt-in) |
 | Cloudflare WARP | E | Low | `network warp` (measured comparison only) |
 | DNS change | C (for in-game latency) | High | `network dns set` (opt-in) |
@@ -84,7 +86,7 @@ Details: [research/gpu-windows-performance.md §12](research/gpu-windows-perform
 
 ## Windows
 
-The catalog has 32 registry tweaks (A: 4, B: 9, C: 18, E: 1). The research report (`windows-systems.md` §0) used "D" for privacy/UI tweaks with no FPS effect; in the shipped catalog those were remapped to this project's A–E scale (no performance effect = C), and `global-timer-resolution-requests` became E (experimental, advanced profile only). Each has a description, mechanism, impact, risk, reversibility, sources and confidence. `optimize` applies the **safe** profile, classes A/B only. Tweaks marked `COMPUTED` are never written blindly:
+The catalog offers 29 registry tweaks (A: 3, B: 8, C: 18). Three more are retired: they are no longer offered, but a change made by an older version can still be rolled back. The research report (`windows-systems.md` §0) used "D" for privacy/UI tweaks with no FPS effect; in the shipped catalog those were remapped to this project's A–E scale (no performance effect = C). Each has a description, mechanism, impact, risk, reversibility, sources and confidence. `optimize` applies the **safe** profile, classes A/B only. Tweaks marked `COMPUTED` are never written blindly:
 
 - accessibility hotkey flags: only bit 0x4 is cleared, and only when the value is still the Windows default;
 - `DirectXUserGlobalSettings`: merged token-by-token.
@@ -101,11 +103,12 @@ CS2 is a Source 2 game. Most "best launch options" lists date from CS:GO (Source
 | `-fullscreen`, `-coop_fullscreen`, `-sw`, `-w/-h`, `-sdl_displayindex` | neutral | C | Same as the in-game settings |
 | `-vulkan` | neutral | E | Hardware/driver dependent: benchmark both renderers |
 | `+exec autoexec` | neutral | C | Fine if you keep an autoexec |
-| `-noreflex`, `-noantilag` | harmful | D | Remove documented latency reductions |
-| `-allow_third_party_software` | harmful | D | Allows injection and disables trusted mode |
+| `-noreflex` | neutral | E | Turns NVIDIA Reflex off. Evidence is mixed: NVIDIA measured lower latency with Reflex, some players measured better 1% lows without it. cs2opt never removes it. Without Reflex, the driver's Low Latency Mode matters |
+| `-noantilag` | neutral | E | Turns AMD Anti-Lag 2 off. One 2026 test: about 4% more average FPS, equal 1% lows; latency was not measured. Never removed |
+| `-allow_third_party_software` | harmful | D | Allows injection and disables trusted mode. PresentMon does not need it |
 | `-insecure` | harmful | D | Disables VAC: no matchmaking |
-| `-threads N` | harmful | D | Overrides the engine's thread scheduling |
-| `-high` | redundant | C | No reproducible gain; may starve audio/input threads |
+| `-threads N` | redundant | C | No measured benefit; the engine sizes its own thread pools |
+| `-high` | redundant | C | +0.2% average FPS in one 2026 test, which is noise; may starve audio/input threads |
 | `-novid`, `-nojoy`, `-tickrate`, `+rate`, `+fps_max` | redundant | C | No effect in CS2, or better set elsewhere |
 | `+cl_updaterate`, `+cl_cmdrate`, `+cl_interp*`, `+mat_queue_mode`, `-d3d9ex`, `-processheap`, `-noforcemaccel` … | deprecated | C | CS:GO / Source 1 only |
 
@@ -138,4 +141,4 @@ Individual pro configs are self-reported, change weekly and cannot be verified, 
   - Custom (validated JSON)
 
   The profiles only prescribe settings with a measurable latency or performance impact. Visibility settings (resolution, aspect, shadows, contrast) are marked *preference* and are written only on request.
-- **Trends** (`pro trends`): aggregate, dated statistics with sources. For example, 1280x960 4:3 stretched is used by ~53–61% of tracked pros and 1024x768 by ~15% (2026 snapshots, ProSettings.net via secondary citations; exact percentages UNVERIFIED).
+- **Trends** (`pro trends`): aggregate, dated statistics with sources. For example, 1280x960 is used by 65% of 966 tracked pros, 1024x768 and 1920x1080 by 9% each ([ProSettings.net](https://prosettings.net/guides/cs2-options), 21 December 2026).

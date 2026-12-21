@@ -1,5 +1,7 @@
 # Test results
 
+**This page describes version 1.0.0.** Later changes are tested by the GitHub workflow on Windows for every commit ([ci.yml](../.github/workflows/ci.yml)): unit tests, and real apply and rollback runs on a throwaway machine. They have not been measured on a gaming PC.
+
 Test run: 2026-12-16/18, Go 1.27.5 windows/amd64.
 Test machine: Windows 11 Enterprise 26H2 (build 26300), Turkish locale, Intel i7-10750H, NVIDIA Quadro T1000 Max-Q + Intel UHD (hybrid laptop), 16 GB DDR4 single channel, USB Ethernet adapter. CS2 and Steam are **not installed** on this machine, and the tests ran **without administrator rights**.
 

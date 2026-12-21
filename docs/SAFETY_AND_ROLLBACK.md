@@ -24,6 +24,9 @@ pending  →  (change applied)  →  applied
 - **Absent values.** A registry value that did not exist before is recorded as *absent*, and rollback deletes it rather than writing a default.
 - **Files.** A byte-exact copy goes into `<session>.files\` together with its SHA-256. Restore verifies the hash before writing, so a corrupted or tampered backup is never written back.
 - **Entries that cannot be undone.** Deleted temp files, restore points, SFC/DISM repairs and Winsock/TCP-IP resets have no previous state to restore. Rollback explains what to do by hand, marks the entry `not-reversible` and does not list it again.
+- **Retired changes.** A tweak or task that a newer version no longer offers stays on the restore list, so an old session can always be undone.
+- **Unreadable sessions.** A damaged journal file is named in a warning and skipped. It does not stop the rollback of the others.
+- **Order.** Sessions are undone newest first, by their exact creation time.
 - **Allowlist on restore.** Each change kind has a validator. Registry entries must sit under a key prefix a module has registered. File entries must be CS2/Steam config files (`localconfig.vdf`, `cs2_*.txt/.vcfg`, `autoexec.cfg`, `gamestate_integration_*.cfg`). Firewall rules must carry the `CS2OPT-Block-` prefix, and so on. A tampered journal therefore cannot be used to write arbitrary keys or files.
 
 ## Commands
@@ -40,7 +43,7 @@ Some settings take effect, or are undone, only after a reboot or a CS2 restart, 
 
 ## Restore points
 
-`cs2opt windows restorepoint create` makes a Windows System Restore point. `optimize --apply` creates one first. If System Protection is disabled, cs2opt says so and continues only if you confirm. It never silently enables System Protection.
+`cs2opt windows restorepoint create` makes a Windows System Restore point. `optimize --apply` creates one first. It changes Windows settings only; CS2 launch options and video settings need `--cs2-settings`, and the power plan is never switched. If System Protection is disabled, cs2opt says so and continues only if you confirm. It never silently enables System Protection.
 
 ## Anti-cheat compatibility (VAC, FACEIT, Vanguard)
 
@@ -49,11 +52,13 @@ cs2opt **never**:
 - injects code into CS2, reads or modifies game memory, or touches game binaries or `gameinfo.gi`;
 - manipulates game packets, or blocks Steam login (CM) servers or anti-cheat services;
 - installs kernel drivers. No WinRing0: it is on Microsoft's vulnerable driver blocklist;
-- disables Defender, SmartScreen, VBS/HVCI/Memory Integrity, Secure Boot or TPM, or uses `bcdedit`;
+- disables Defender, SmartScreen, VBS/HVCI/Memory Integrity, Secure Boot or TPM, or writes boot options (`bcdedit` is only read, to warn about debugging clock options);
 - permanently disables Windows Update;
 - changes mouse polling through undocumented methods.
 
 What it does change is limited to documented OS settings (registry values, services, scheduled tasks, firewall rules, DNS, NIC properties, power plans) and Valve's own user config files. These are the same files the CS2 settings menu writes.
+
+Neither Valve nor FACEIT publishes a list of approved tools, and neither says anything about PresentMon. cs2opt keeps to the rules above; that is a design rule, not a certificate. Run benchmarks on a local map, not in a match.
 
 Process priority (IFEO `CpuPriorityClass`) is an OS feature, not a game modification. Because anti-cheat behaviour around it is unverified, it is offered only as an *experimental*, opt-in, measured change.
 

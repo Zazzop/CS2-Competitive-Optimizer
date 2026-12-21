@@ -9,6 +9,8 @@ The raw fixture is `docs/research/sdrconfig-sample.json`: revision `1797368902`,
 
 ---
 
+**Corrections, 2026-12-21.** §7.5: Microsoft's table maps DSCP 46 to the Wi-Fi *video* queue, not voice ([RFC 8325](https://www.rfc-editor.org/rfc/rfc8325.html) describes the same default). Valve's own network code uses DSCP 45. A mark set on this PC only covers the upload.
+
 ## 0. TL;DR for the implementer
 
 | # | Fact | Evidence |
