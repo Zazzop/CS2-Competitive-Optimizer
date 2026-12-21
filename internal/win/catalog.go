@@ -44,23 +44,26 @@ func (r RegEntry) Desired() (core.RegValue, error) {
 
 // Tweak is one catalog entry (schema of docs/research/tweaks.json).
 type Tweak struct {
-	ID               string     `json:"id"`
-	Title            string     `json:"title"`
-	Category         string     `json:"category"`
-	Class            string     `json:"class"`
-	Profile          string     `json:"profile"`
-	Description      string     `json:"description"`
-	Reason           string     `json:"reason"`
-	Impact           string     `json:"impact"`
-	Risks            string     `json:"risks"`
-	HardwareDep      bool       `json:"hardwareDependent"`
-	RequiresAdmin    bool       `json:"requiresAdmin"`
-	RequiresReboot   bool       `json:"requiresReboot"`
-	Sources          []string   `json:"sources"`
-	Confidence       string     `json:"confidence"`
-	Registry         []RegEntry `json:"registry"`
-	computedFlagsDef string     // default Flags string for COMPUTED bitmask tweaks
-	computedMerge    bool       // COMPUTED string-merge tweak
+	ID             string     `json:"id"`
+	Title          string     `json:"title"`
+	Category       string     `json:"category"`
+	Class          string     `json:"class"`
+	Profile        string     `json:"profile"`
+	Description    string     `json:"description"`
+	Reason         string     `json:"reason"`
+	Impact         string     `json:"impact"`
+	Risks          string     `json:"risks"`
+	HardwareDep    bool       `json:"hardwareDependent"`
+	RequiresAdmin  bool       `json:"requiresAdmin"`
+	RequiresReboot bool       `json:"requiresReboot"`
+	Sources        []string   `json:"sources"`
+	Confidence     string     `json:"confidence"`
+	Registry       []RegEntry `json:"registry"`
+	// Retired says why a tweak is no longer offered. It is never listed or
+	// applied, but a rollback of an older change still works.
+	Retired          string `json:"retired,omitempty"`
+	computedFlagsDef string // default Flags string for COMPUTED bitmask tweaks
+	computedMerge    bool   // COMPUTED string-merge tweak
 }
 
 // Computed reports whether the tweak is not a literal write.
@@ -192,9 +195,9 @@ func ParseCatalog(b []byte) ([]Tweak, error) {
 	return ts, nil
 }
 
-var catalog []Tweak
+var catalog, retiredTweaks []Tweak
 
-// Catalog returns the embedded, validated catalog.
+// Catalog returns the embedded, validated catalog without retired entries.
 func Catalog() []Tweak { return catalog }
 
 func init() {
@@ -202,7 +205,13 @@ func init() {
 	if err != nil {
 		panic(err) // programming error: covered by unit tests
 	}
-	catalog = ts
+	for _, t := range ts {
+		if t.Retired == "" {
+			catalog = append(catalog, t)
+		} else {
+			retiredTweaks = append(retiredTweaks, t)
+		}
+	}
 }
 
 // ---------------------------------------------------------- COMPUTED math

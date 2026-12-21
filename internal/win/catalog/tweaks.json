@@ -7,13 +7,14 @@
     "profile": "safe",
     "description": "Ensures Windows Game Mode is enabled (Settings > Gaming > Game Mode). Default is on in Win10 1903+/Win11; this only repairs a disabled state.",
     "reason": "Game Mode prioritises the foreground game's CPU/GPU scheduling, suppresses Windows Update driver installs and restart notifications while a game runs.",
-    "impact": "Usually no change (already default on). Prevents a user/tool-disabled Game Mode from allowing WU restarts/installs mid-match. Small, not an FPS booster.",
+    "impact": "Usually no change (already default on). Keeps Windows Update from installing drivers or asking for a restart during a match, and it is part of AMD's core parking on dual-CCD X3D CPUs. Not an FPS booster: +0.6% average in one CS2 test (April 2026), which is noise.",
     "risks": "None known. Historic (2017-2019) stutter reports are obsolete. Value name AutoGameModeEnabled is community-documented (UNVERIFIED on Microsoft Learn).",
     "hardwareDependent": false,
     "requiresAdmin": false,
     "requiresReboot": false,
     "sources": [
-      "https://support.xbox.com/en-US/help/games-apps/game-setup-and-play/use-game-mode-gaming-on-pc"
+      "https://support.xbox.com/en-US/help/games-apps/game-setup-and-play/use-game-mode-gaming-on-pc",
+      "https://github.com/9Erza/CS2-Optimization-Guide"
     ],
     "confidence": "medium",
     "registry": [
@@ -30,11 +31,11 @@
     "id": "game-dvr-background-recording-off",
     "title": "Game Bar background recording (Game DVR) off",
     "category": "gaming",
-    "class": "A",
+    "class": "B",
     "profile": "safe",
     "description": "Turns off 'Record what happened' / background capture for the current user. Game Bar itself keeps working (screenshots, manual recording via Win+Alt+R still configurable by user).",
     "reason": "Background recording keeps a rolling buffer encoded on the GPU's video encoder and holds capture hooks on the game swapchain; this costs GPU/VRAM/disk bandwidth continuously.",
-    "impact": "Measurable only when background recording was actually enabled; then removes encoder load and occasional frame-time spikes. No effect if it was already off.",
+    "impact": "Matters only when background recording was actually on; then it removes encoder load. No CS2 measurement was found. No effect if it was already off.",
     "risks": "User loses instant-replay clips. Reversible. Value names GameDVR_Enabled/AppCaptureEnabled are community-documented (UNVERIFIED on Microsoft Learn; the cited CSP documents only the AllowGameDVR policy).",
     "hardwareDependent": false,
     "requiresAdmin": false,
@@ -91,11 +92,11 @@
     "id": "windowed-game-optimizations-on",
     "title": "Optimizations for windowed games (flip-model upgrade) on",
     "category": "gaming",
-    "class": "B",
+    "class": "C",
     "profile": "safe",
     "description": "COMPUTED: merge token \"SwapEffectUpgradeEnable=1;\" into the existing semicolon-separated string (replace an existing SwapEffectUpgradeEnable=x token, keep all other tokens such as VRROptimizeEnable/AutoHDREnable); if the value is absent create it with just this token. Windows 11 Settings > Display > Graphics > 'Optimizations for windowed games'. CS2 on Windows renders with DirectX 11 by default, which this feature covers.",
     "reason": "DWM upgrades legacy blt-model DX10/11 swapchains in windowed/borderless mode to flip model, reducing presentation latency and enabling VRR in windowed mode.",
-    "impact": "Real latency benefit only when CS2 runs in 'Fullscreen Windowed'/'Windowed'. No effect in exclusive fullscreen or with -vulkan. Windows 11 only.",
+    "impact": "No effect expected in CS2, which already asks for the flip model itself (seen in the strings of its DirectX 11 renderer). Helps old windowed DirectX 10/11 games. Windows 11 only.",
     "risks": "DirectXUserGlobalSettings is a single semicolon-separated string that also stores other flags (e.g. VRROptimizeEnable, AutoHDREnable): the implementer must MERGE the token SwapEffectUpgradeEnable=1 into the existing string, not overwrite it. Backup must store the full original string or its absence.",
     "hardwareDependent": false,
     "requiresAdmin": false,
@@ -143,13 +144,13 @@
   },
   {
     "id": "mouse-acceleration-off",
-    "title": "Enhance pointer precision (mouse acceleration) off",
+    "title": "Enhance pointer precision (mouse acceleration) off, desktop only",
     "category": "input",
     "class": "B",
     "profile": "safe",
     "description": "Sets MouseSpeed/MouseThreshold1/MouseThreshold2 to \"0\" (REG_SZ). Apply live with SystemParametersInfo(SPI_SETMOUSE, 0, &[3]int32{0,0,0}, SPIF_UPDATEINIFILE|SPIF_SENDCHANGE) instead of only writing the registry (registry alone takes effect at next sign-in).",
     "reason": "Windows pointer ballistics scale cursor movement by velocity; disabling gives 1:1 cursor mapping on desktop.",
-    "impact": "No effect on in-game aim: CS2 reads raw input (WM_INPUT), which is pre-ballistics. Affects desktop, Steam overlay and any game UI that uses the OS cursor. Honest: consistency/QoL, not an aim fix.",
+    "impact": "No effect on aim in CS2: the game reads raw input, before Windows applies acceleration. Changes the desktop, the Steam overlay and menus that use the Windows cursor.",
     "risks": "Users used to acceleration on desktop may find the cursor slow; reversible.",
     "hardwareDependent": false,
     "requiresAdmin": false,
@@ -295,11 +296,11 @@
     "id": "background-store-apps-deny",
     "title": "Store (UWP) apps may not run in background",
     "category": "background",
-    "class": "B",
+    "class": "C",
     "profile": "moderate",
     "description": "Policy Privacy/LetAppsRunInBackground = 2 (Force deny) for packaged apps. Does NOT affect Win32 programs (Discord, Steam, launchers) - those are handled by the startup manager.",
     "reason": "Stops packaged apps from running background tasks/triggers, reducing idle wakeups and memory use.",
-    "impact": "Small; mostly memory/wakeups on low-RAM systems. Not an FPS tweak on typical gaming PCs.",
+    "impact": "Small; mostly memory and wakeups on PCs with little RAM. No effect on CS2 was measured by anyone we found.",
     "risks": "Microsoft warns communication apps lose notifications/sync (Phone Link, Mail, new Teams/Outlook, WhatsApp Store app). Setting shows 'managed by your organization'.",
     "hardwareDependent": false,
     "requiresAdmin": true,
@@ -326,7 +327,7 @@
     "profile": "safe",
     "description": "Edge policy StartupBoostEnabled=0: Edge no longer pre-launches hidden processes at sign-in.",
     "reason": "Startup Boost keeps several msedge.exe processes resident from logon even if Edge is never opened.",
-    "impact": "Frees some RAM and removes idle background processes; no direct FPS effect except on RAM-constrained systems.",
+    "impact": "Frees some RAM and removes idle background processes. No FPS effect was measured.",
     "risks": "Edge cold-starts slightly slower. Edge shows 'managed by your organization'.",
     "hardwareDependent": false,
     "requiresAdmin": true,
@@ -353,7 +354,7 @@
     "profile": "safe",
     "description": "Edge policy BackgroundModeEnabled=0: Edge processes exit when the last window closes.",
     "reason": "Background mode keeps Edge (and its extensions/web notifications) running after the window is closed.",
-    "impact": "Frees RAM/CPU wakeups after closing Edge; small.",
+    "impact": "Frees some RAM after closing Edge. No FPS effect was measured.",
     "risks": "Edge extensions/web push notifications do not run while Edge is closed.",
     "hardwareDependent": false,
     "requiresAdmin": true,
@@ -865,7 +866,8 @@
         "type": "DWORD",
         "value": 1
       }
-    ]
+    ],
+    "retired": "It can hurt and has no measured benefit: a game in front is not throttled, and on hybrid CPUs it may push background work onto the fast cores. cs2opt windows tweaks defaults --placebo puts the Windows default back."
   },
   {
     "id": "mmcss-system-responsiveness-10",
@@ -874,7 +876,7 @@
     "class": "C",
     "profile": "advanced",
     "description": "Lowers the CPU share reserved for low-priority tasks under MMCSS from 20% to 10%. Microsoft documents that values below 10 are clamped to 20 - the popular value 0 is therefore identical to the default; 10 is the lowest effective value.",
-    "reason": "Only affects threads registered with MMCSS (AvSetMmThreadCharacteristics, mostly audio stacks). CS2 game/render threads are not known to register with MMCSS (UNVERIFIED).",
+    "reason": "Only affects threads registered with MMCSS (AvSetMmThreadCharacteristics, mostly audio). In the string dump of CS2 1.42.0.2 (16 December 2026) only SDL3.dll imports that function, not the engine, client or renderer.",
     "impact": "Placebo for CS2 FPS/latency per available evidence. Listed so the tool can show users the documented clamp.",
     "risks": "Low; reversible. Background tasks get less guaranteed CPU while MMCSS clients are active.",
     "hardwareDependent": false,
@@ -892,7 +894,8 @@
         "type": "DWORD",
         "value": 10
       }
-    ]
+    ],
+    "retired": "No effect on CS2 found: it only concerns threads that register with MMCSS, and in CS2 build 1.42.0.2 only SDL3.dll imports that call. cs2opt windows tweaks defaults --placebo puts the Windows default back."
   },
   {
     "id": "global-timer-resolution-requests",
@@ -901,7 +904,7 @@
     "class": "E",
     "profile": "advanced",
     "description": "Kernel\\GlobalTimerResolutionRequests=1 makes timeBeginPeriod requests system-wide again (pre-2004 behaviour). Since Win10 2004 the resolution is per-process, and since Win11 occluded/minimised windows lose their high-resolution guarantee.",
-    "reason": "Games that need a fine timer request it themselves while foreground (whether CS2 does is UNVERIFIED - measure with powercfg /energy or a NtQueryTimerResolution probe); making requests global only matters if a game relies on another process's request or runs minimised/occluded.",
+    "reason": "CS2 1.42.0.2 requests its own timer resolution (tier0.dll contains timeBeginPeriod and ZwSetTimerResolution). Making requests global only matters if a game relies on another process or runs minimised.",
     "impact": "Expected no benefit for a focused CS2 window. Higher idle power consumption (laptops). Undocumented value; community-sourced.",
     "risks": "Increased power draw/heat; any process's 0.5 ms request becomes global. Reboot required.",
     "hardwareDependent": false,
@@ -919,7 +922,8 @@
         "type": "DWORD",
         "value": 1
       }
-    ]
+    ],
+    "retired": "CS2 asks for its own fine timer (tier0.dll imports timeBeginPeriod and ZwSetTimerResolution), so a system-wide request adds nothing while the game is in front, only idle power. cs2opt windows tweaks defaults --placebo puts the Windows default back."
   },
   {
     "id": "windows-error-reporting-off",

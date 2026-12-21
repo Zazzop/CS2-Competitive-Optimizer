@@ -18,7 +18,9 @@ import (
 )
 
 func init() {
-	for _, t := range catalog {
+	// Retired tweaks stay on the allowlist, so that changes made by an older
+	// version can still be rolled back.
+	for _, t := range append(append([]Tweak{}, catalog...), retiredTweaks...) {
 		for _, r := range t.Registry {
 			journal.AllowRegistry(r.Hive, r.Path)
 		}

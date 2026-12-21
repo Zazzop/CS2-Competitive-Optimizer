@@ -26,7 +26,7 @@ type Task struct {
 	Author     string   `json:"Author"`
 	Actions    []string `json:"Actions"`
 	Triggers   []int    `json:"Triggers"`
-	Curated    string   `json:"curated,omitempty"` // safe:<profile> or never-touch
+	Curated    string   `json:"curated,omitempty"` // safe:<profile>, leave on, or never-touch
 	Note       string   `json:"note,omitempty"`
 }
 
@@ -65,8 +65,6 @@ type curatedTask struct {
 var safeTasks = []curatedTask{
 	{`\Microsoft\Windows\Customer Experience Improvement Program\Consolidator`, "safe", "CEIP/SQM telemetry"},
 	{`\Microsoft\Windows\Customer Experience Improvement Program\UsbCeip`, "safe", "CEIP USB telemetry"},
-	{`\Microsoft\Windows\Application Experience\Microsoft Compatibility Appraiser`, "safe", "compatibility telemetry inventory (can use CPU for minutes)"},
-	{`\Microsoft\Windows\Application Experience\Microsoft Compatibility Appraiser Exp`, "safe", "compatibility telemetry inventory"},
 	{`\Microsoft\Windows\Application Experience\ProgramDataUpdater`, "safe", "telemetry program inventory"},
 	{`\Microsoft\Windows\Application Experience\PcaPatchDbTask`, "safe", "compatibility database telemetry"},
 	{`\Microsoft\Windows\Application Experience\MareBackup`, "safe", "compatibility telemetry backup"},
@@ -82,6 +80,32 @@ var safeTasks = []curatedTask{
 	{`\Microsoft\Windows\Device Information\Device`, "moderate", "device telemetry inventory"},
 	{`\Microsoft\Windows\Device Information\Device User`, "moderate", "device telemetry inventory"},
 	{`\Microsoft\Windows\Windows Error Reporting\QueueReporting`, "advanced", "loses crash reporting"},
+}
+
+const appraiserWhy = "checks whether this PC can take the next Windows version. With it off, Windows Update may stop offering that version, and FACEIT needs a current Windows"
+
+// retiredTasks were on the list above in older versions. They can no longer be
+// disabled, but rollback and --enable still accept them.
+var retiredTasks = []curatedTask{
+	{`\Microsoft\Windows\Application Experience\Microsoft Compatibility Appraiser`, "", appraiserWhy},
+	{`\Microsoft\Windows\Application Experience\Microsoft Compatibility Appraiser Exp`, "", appraiserWhy},
+}
+
+// RetiredTask returns the retired entry for path.
+func RetiredTask(path string) (curatedTask, bool) {
+	for _, t := range retiredTasks {
+		if strings.EqualFold(t.Path, path) {
+			return t, true
+		}
+	}
+	return curatedTask{}, false
+}
+
+// taskChangeable reports a task that rollback may set.
+func taskChangeable(path string) bool {
+	_, cur := CuratedTask(path)
+	_, old := RetiredTask(path)
+	return (cur || old) && !TaskProtected(path)
 }
 
 // Prefixes never touched (Windows Update, security, licensing, time, SSD TRIM...).
@@ -142,6 +166,13 @@ func ListTasks(c *cli.Ctx) ([]Task, error) {
 	for i := range ts {
 		if ct, ok := CuratedTask(ts[i].Path); ok {
 			ts[i].Curated, ts[i].Note = "safe:"+ct.Profile, ct.Why
+		} else if rt, ok := RetiredTask(ts[i].Path); ok {
+			ts[i].Curated = "leave on"
+			if !ts[i].Enabled {
+				ts[i].Note = "DISABLED: " + rt.Why + ". Turn it on again: cs2opt system tasks --enable \"" + rt.Path + "\" --apply"
+			} else {
+				ts[i].Note = rt.Why
+			}
 		} else if TaskProtected(ts[i].Path) {
 			ts[i].Curated = "never-touch"
 		}
@@ -180,7 +211,7 @@ func (taskHandler) Validate(e *journal.Entry) error {
 	if err := json.Unmarshal(e.Before, &s); err != nil {
 		return err
 	}
-	if _, ok := CuratedTask(s.Path); !ok || TaskProtected(s.Path) {
+	if !taskChangeable(s.Path) {
 		return fmt.Errorf("task %s is not on the curated list", s.Path)
 	}
 	return nil
@@ -202,7 +233,7 @@ func splitTaskPath(p string) (folder, name string) {
 func psQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
 
 func setTask(ctx context.Context, r core.Runner, path string, enabled bool) error {
-	if _, ok := CuratedTask(path); !ok {
+	if !taskChangeable(path) {
 		return errors.New("refusing: task not curated")
 	}
 	folder, name := splitTaskPath(path)
@@ -237,6 +268,12 @@ func runTasks(c *cli.Ctx, args []string) error {
 			return fmt.Errorf("%s is on the never-touch list (Windows Update/security/licensing/time/TRIM/anti-cheat)", path)
 		}
 		ct, ok := CuratedTask(path)
+		if rt, retired := RetiredTask(path); retired {
+			if !en {
+				return fmt.Errorf("%w: %s stays on: it %s", cli.ErrUsage, rt.Path, rt.Why)
+			}
+			ct, ok = rt, true
+		}
 		if !ok {
 			return fmt.Errorf("%w: %s is not on the curated list (see: cs2opt system tasks --recommended)", cli.ErrUsage, path)
 		}
@@ -251,7 +288,7 @@ func runTasks(c *cli.Ctx, args []string) error {
 		}
 		plan := cli.Plan{Title: "Scheduled task"}
 		if cur.Enabled != en {
-			plan.Changes = []cli.Change{{Target: cur.Path, From: enabledWord(cur.Enabled), To: enabledWord(en), Note: ct.Why + " [" + ct.Profile + "]"}}
+			plan.Changes = []cli.Change{{Target: cur.Path, From: enabledWord(cur.Enabled), To: enabledWord(en), Note: ct.Why}}
 		}
 		ss, err := c.Gate(plan)
 		if err != nil || ss == nil {

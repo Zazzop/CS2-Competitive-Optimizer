@@ -1,7 +1,9 @@
 package win
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -661,3 +663,65 @@ func TestAnalyzeAndChecks(t *testing.T) {
 }
 
 var defaultSvc = winsvc.Default
+
+// Older versions wrote these three values. They are no longer offered, but a
+// backup made by such a version must still be undone.
+func TestRetiredTweaksStayRestorable(t *testing.T) {
+	old := []struct {
+		id, path, name, before, after string
+		want                          core.RegValue
+	}{
+		{"power-throttling-off", `SYSTEM\CurrentControlSet\Control\Power\PowerThrottling`, "PowerThrottlingOff",
+			`{"exists":false}`, `{"exists":true,"type":"DWORD","num":1}`, core.Absent()},
+		{"mmcss-system-responsiveness-10", `SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile`, "SystemResponsiveness",
+			`{"exists":true,"type":"DWORD","num":20}`, `{"exists":true,"type":"DWORD","num":10}`, core.Dword(20)},
+		{"global-timer-resolution-requests", `SYSTEM\CurrentControlSet\Control\Session Manager\kernel`, "GlobalTimerResolutionRequests",
+			`{"exists":false}`, `{"exists":true,"type":"DWORD","num":1}`, core.Absent()},
+	}
+	if len(old) != len(retiredTweaks) {
+		t.Fatalf("%d retired tweaks, %d tested", len(retiredTweaks), len(old))
+	}
+	tc := newCtx(t, true)
+	st, err := tc.Journal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var entries []string
+	for i, o := range old {
+		for _, tw := range Catalog() {
+			if tw.ID == o.id {
+				t.Errorf("%s is still offered", o.id)
+			}
+		}
+		if _, err := Select(Selection{IDs: []string{o.id}}); !errors.Is(err, cli.ErrUsage) || !strings.Contains(err.Error(), "no longer offered") {
+			t.Errorf("--id %s: %v", o.id, err)
+		}
+		key, _ := json.Marshal(o.path)
+		side := func(v string) string {
+			return fmt.Sprintf(`{"hive":"HKLM","path":%s,"name":%q,"value":%s}`, key, o.name, v)
+		}
+		entries = append(entries, fmt.Sprintf(`{"seq":%d,"kind":"registry","target":"HKLM","before":%s,"after":%s,"state":"applied","time":"2026-12-16T10:00:00Z"}`,
+			i+1, side(o.before), side(o.after)))
+	}
+	_ = tc.FReg.Set("HKLM", old[0].path, old[0].name, core.Dword(1))
+	_ = tc.FReg.Set("HKLM", old[1].path, old[1].name, core.Dword(10))
+	_ = tc.FReg.Set("HKLM", old[2].path, old[2].name, core.Dword(1))
+	doc := `{"id":"20261216-100000-abcd","command":"windows tweaks apply","created":"2026-12-16T10:00:00Z","host":"x","entries":[` + strings.Join(entries, ",") + `]}`
+	if err := os.WriteFile(filepath.Join(st.Dir, "20261216-100000-abcd.json"), []byte(doc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res := rollbackLast(t, tc)
+	if len(res) != len(old) {
+		t.Fatalf("rollback = %+v", res)
+	}
+	for _, r := range res {
+		if !r.OK {
+			t.Errorf("rollback %s: %s", r.Target, r.Error)
+		}
+	}
+	for _, o := range old {
+		if v, _ := tc.FReg.Get("HKLM", o.path, o.name); !v.Equal(o.want) {
+			t.Errorf("%s = %v after rollback, want %v", o.name, v, o.want)
+		}
+	}
+}
