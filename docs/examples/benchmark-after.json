@@ -1,9 +1,9 @@
 {
-  "id": "20261218-123255-synthetic-after",
+  "id": "20261221-223317-synthetic-after",
   "label": "SYNTHETIC-after",
   "source": "import",
   "process": "cs2.exe",
-  "started": "2026-12-18T12:32:48.5502197+03:00",
+  "started": "2026-12-21T21:42:07.929905347Z",
   "columns": {
     "app": "Application",
     "click": "MsClickToPhotonLatency",
@@ -11,6 +11,7 @@
     "display": "MsBetweenDisplayChange",
     "ft": "MsBetweenPresents",
     "gpu": "MsGPUBusy",
+    "input": "MsAllInputToPhotonLatency",
     "mode": "PresentMode",
     "swap": "SwapChainAddress"
   },

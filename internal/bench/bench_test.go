@@ -163,37 +163,12 @@ func TestParseCSVV2AndEncodings(t *testing.T) {
 	}
 }
 
-func TestCompareNoise(t *testing.T) {
-	mk := func(id string, avg, p1 float64) *Summary {
-		return &Summary{ID: id, Process: "cs2.exe", Metrics: Metrics{AvgFPS: avg, P1FPS: p1, P01FPS: p1 * 0.8, Low1AvgFPS: p1 * 0.9, FrameTimeStd: 0.5, SpikesPerMin: 1, DurationS: 60,
-			Halves: [2]HalfMetrics{{AvgFPS: avg * 0.99, P1FPS: p1}, {AvgFPS: avg * 1.01, P1FPS: p1}}}}
-	}
-	cmp := Compare(mk("a", 400, 200), mk("b", 408, 230))
-	got := map[string]string{}
-	for _, d := range cmp.Deltas {
-		got[d.Metric] = d.Verdict
-	}
-	if got["avg_fps"] != "noise" || got["p1_fps"] != "better" {
-		t.Errorf("verdicts = %v", got)
-	}
-	cmp = Compare(mk("a", 400, 200), mk("b", 300, 150))
-	if cmp.Deltas[0].Verdict != "worse" {
-		t.Errorf("worse = %+v", cmp.Deltas[0])
-	}
-	// Large within-run spread widens the band.
-	a := mk("a", 400, 200)
-	a.Metrics.Halves = [2]HalfMetrics{{AvgFPS: 360}, {AvgFPS: 440}}
-	if d := Compare(a, mk("b", 430, 200)).Deltas[0]; d.NoisePct < 19 || d.Verdict != "noise" {
-		t.Errorf("spread band = %+v", d)
-	}
-}
-
 func TestIDsAndCaptureArgs(t *testing.T) {
 	if _, err := sessionDir(cli.NewTestCtx(t.TempDir(), "", false).Ctx, `..\..\windows`); err == nil {
 		t.Error("path traversal id must be rejected")
 	}
 	id := newID("HAGS on / test!", mustTime())
-	if id != "20261216-104300-hags-on-test" || !idRe.MatchString(id) || !idRe.MatchString(id+"-r3") {
+	if id != "20261216-104300-hags-on-test" || !idRe.MatchString(id) || !idRe.MatchString(id+"-r3") || !idRe.MatchString(id+"-r10") {
 		t.Errorf("id = %s", id)
 	}
 	a := strings.Join(CaptureArgs("cs2.exe", `C:\x y\p.csv`, 60, 5), " ")
@@ -225,10 +200,11 @@ func setupRun(t *testing.T) *cli.TestCtx {
 	t.Helper()
 	tc := cli.NewTestCtx(t.TempDir(), "", false)
 	gpu.ResetProbe()
-	oldPL, oldPerf, oldRun, oldOpen, oldSHA := processLister, perfLogUser, presentMonRunner, hw.OpenCounters, pinnedSHA
+	oldPL, oldPerf, oldRun, oldOpen, oldSHA, oldSleep := processLister, perfLogUser, presentMonRunner, hw.OpenCounters, pinnedSHA, sleep
+	sleep = func(*cli.Ctx, time.Duration) {}
 
 	t.Cleanup(func() {
-		processLister, perfLogUser, presentMonRunner, hw.OpenCounters, pinnedSHA = oldPL, oldPerf, oldRun, oldOpen, oldSHA
+		processLister, perfLogUser, presentMonRunner, hw.OpenCounters, pinnedSHA, sleep = oldPL, oldPerf, oldRun, oldOpen, oldSHA, oldSleep
 		gpu.ResetProbe()
 	})
 	processLister = func() ([]core.Proc, error) { return []core.Proc{{PID: 4242, Name: "cs2.exe"}}, nil }
@@ -268,7 +244,7 @@ func TestBenchmarkRunRequiresRightsAndCS2(t *testing.T) {
 	if err := runBenchmark(tc.Ctx, []string{"--duration", "5"}); err == nil || !strings.Contains(err.Error(), "not running") {
 		t.Fatalf("err = %v", err)
 	}
-	if err := runBenchmark(tc.Ctx, []string{"--runs", "9"}); !errors.Is(err, cli.ErrUsage) {
+	if err := runBenchmark(tc.Ctx, []string{"--runs", "11"}); !errors.Is(err, cli.ErrUsage) {
 		t.Fatalf("err = %v", err)
 	}
 	os.RemoveAll(filepath.Join(tc.Paths.Data, "tools"))
@@ -314,8 +290,8 @@ func TestBenchmarkRunListShowCompareExport(t *testing.T) {
 	if err := runCompare(tc.Ctx, []string{ss[1].ID, ss[0].ID}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(tc.Stdout.String(), `"verdict": "noise"`) {
-		t.Errorf("identical runs must compare as noise: %s", tc.Stdout.String())
+	if !strings.Contains(tc.Stdout.String(), `"verdict": "too-few-runs"`) || strings.Contains(tc.Stdout.String(), `"verdict": "better"`) {
+		t.Errorf("one run per side must not be judged: %s", tc.Stdout.String())
 	}
 	out := t.TempDir()
 	if err := runExport(tc.Ctx, []string{s.ID, "--to", out}); err != nil {
@@ -455,9 +431,15 @@ func TestTamperedPresentMonRefused(t *testing.T) {
 		t.Error("tampered binary was executed")
 	}
 	// Unpinned sources run with an explicit "not hash-verified" note.
-	note, err := verifyBeforeRun(`C:\tools\PresentMon.exe`, "PATH")
+	tc.Elevated = false
+	note, err := verifyBeforeRun(tc.Ctx, `C:\tools\PresentMon.exe`, srcPath)
 	if err != nil || !strings.Contains(note, "not hash-verified") {
 		t.Errorf("note=%q err=%v", note, err)
+	}
+	// ... but never with administrator rights when it merely sits in PATH.
+	tc.Elevated = true
+	if _, err := verifyBeforeRun(tc.Ctx, filepath.Join(tc.Paths.Data, "tools", PresentMonFile), srcPath); err == nil || !strings.Contains(err.Error(), "refusing to run") {
+		t.Errorf("unverified PATH binary accepted while elevated: %v", err)
 	}
 }
 

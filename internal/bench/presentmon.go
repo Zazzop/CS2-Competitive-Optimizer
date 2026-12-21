@@ -53,7 +53,7 @@ func Locate(c *cli.Ctx) (string, string, error) {
 	for _, dir := range filepath.SplitList(pathEnv()) {
 		for _, n := range []string{"PresentMon.exe", PresentMonFile, "PresentMon-x64.exe"} {
 			if p := filepath.Join(dir, n); dir != "" && fileExists(p) {
-				return p, "PATH", nil
+				return p, srcPath, nil
 			}
 		}
 	}
@@ -275,10 +275,21 @@ var pinnedSHA = PresentMonSHA256
 // srcPinned is the Locate source label of the pinned download.
 const srcPinned = "Data\\tools (pinned)"
 
+// srcPath is the Locate source label of a PresentMon found through PATH.
+const srcPath = "PATH"
+
 // verifyBeforeRun re-hashes the pinned binary right before it is executed
 // (elevated): Data\tools is user-writable, so a check at download time is
 // not enough. Other sources are run with an explicit "unverified" note.
-func verifyBeforeRun(exe, src string) (string, error) {
+func verifyBeforeRun(c *cli.Ctx, exe, src string) (string, error) {
+	if src == srcPath && c.Elevated {
+		// Any program can put a PresentMon.exe into a PATH folder; do not hand
+		// it administrator rights unless it is the pinned build.
+		if sum, err := fileSHA256(exe); err != nil || sum != pinnedSHA {
+			return "", fmt.Errorf("refusing to run %s from PATH as administrator: it is not the pinned PresentMon %s. Run 'cs2opt tools fetch presentmon', or set \"presentMonPath\" in config.json if you trust this file", exe, PresentMonVersion)
+		}
+		return "", nil
+	}
 	if src != srcPinned {
 		return "PresentMon from " + src + " is not hash-verified (" + exe + ")", nil
 	}

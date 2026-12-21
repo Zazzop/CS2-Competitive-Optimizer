@@ -843,6 +843,13 @@ func readDisplayClass(reg core.Registry) []classEntry {
 	return out
 }
 
+// QuickGPUs lists the adapters from DXGI and the registry only: no WMI and no
+// PowerShell, so it is cheap enough to run before every benchmark capture.
+func QuickGPUs(reg core.Registry) []GPU {
+	devs, _ := EnumDisplayAdapters()
+	return gpusFromDevices(reg, devs)
+}
+
 // gpusFromDevices combines DXGI adapters with driver facts from the class
 // key, matched by PCI vendor/device (and subsystem when present).
 func gpusFromDevices(reg core.Registry, devs []DisplayDevice) []GPU {

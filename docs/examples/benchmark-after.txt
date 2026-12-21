@@ -1,5 +1,5 @@
 
-Benchmark 20261218-123255-synthetic-after (SYNTHETIC-after)
+Benchmark 20261221-223317-synthetic-after (SYNTHETIC-after)
 ───────────────────────────────────────────────────────────
   Process / frames        cs2.exe / 18139 frames over 60.0 s
   Average FPS             302.3  (frames / time)
