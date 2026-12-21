@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: gofmt
+        shell: bash
+        run: |
+          files=$(gofmt -l .)
+          echo "$files"
+          test -z "$files"
+
+      - name: Vet
+        run: |
+          go vet ./...
+          if ($LASTEXITCODE) { exit 1 }
+          go vet -tags integration ./...
+
+      - name: Tests
+        run: go test ./...
+
+      - name: Build and start the program
+        run: |
+          ./build.ps1 -SkipTests
+          ./bin/cs2opt.exe version
+          if ($LASTEXITCODE) { exit 1 }
+          ./bin/cs2opt.exe cs2 launch analyze --options "-novid -high +cl_updaterate 128 -freq 240"

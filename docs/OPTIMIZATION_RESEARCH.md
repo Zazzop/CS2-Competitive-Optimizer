@@ -111,6 +111,21 @@ CS2 is a Source 2 game. Most "best launch options" lists date from CS:GO (Source
 
 Sources: [Valve: Command line options (Source 2)](https://developer.valvesoftware.com/wiki/Command_line_options_(Source_2)), [AveYo CS2 launcher](https://github.com/AveYo/Gaming/blob/main/CS2_launcher.bat), [Steam support: trusted mode](https://help.steampowered.com/faqs/view/09A0-4879-4353-EF95). Options not in the catalog are reported as *unknown* and kept; cs2opt does not guess.
 
+## Config commands that no longer work
+
+`cs2 integrity` reads `autoexec.cfg`, the binds in it and the files it execs, and reports commands that do nothing in CS2 together with their replacement. The list ([`internal/cs2/convars.go`](../internal/cs2/convars.go)) was checked on 2026-12-21 against SteamDatabase's [convar dump](https://github.com/SteamDatabase/GameTracking-CS2/blob/master/DumpSource2/convars.txt) of CS2 1.42.0.2 (2026-12-16). Most common:
+
+| Old command | Now |
+|---|---|
+| `cl_crosshairsize`, `cl_crosshairthickness`, `cl_crosshairgap` | `cl_crosshair_length`, `cl_crosshair_thickness`, `cl_crosshair_gap`, in pixels. The CS:GO-style values stopped working with the crosshair rework of September 2026 |
+| `cl_crosshairalpha`, `cl_crosshaircolor` | `cl_crosshaircolor_a`, `cl_crosshaircolor_r` / `_g` / `_b` |
+| `cl_updaterate`, `cl_cmdrate` | none, the server decides |
+| `cl_interp`, `cl_interp_ratio` | `cl_net_buffer_ticks` (0–2), which trades ping for fewer missed ticks |
+| `net_graph`, `cq_netgraph` | HUD telemetry, `cs2 autoexec --telemetry` |
+| `cl_righthand` | `cl_prefer_lefthanded`, or a key bound to `switchhands` |
+
+The same dump describes `r_low_latency` as "NVIDIA Low Latency/AMD Anti-Lag 2 (0 = off, 1 = on, 2 = NV-only, on + boost)". `pro apply low-latency` therefore writes 2 on NVIDIA GPUs and 1 on others.
+
 ## Pro configurations
 
 Individual pro configs are self-reported, change weekly and cannot be verified, so cs2opt does not copy them. It offers:

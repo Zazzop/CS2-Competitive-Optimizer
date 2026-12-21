@@ -17,7 +17,7 @@ import (
 // each does. Only numeric values are ever written.
 var autoexecAllowed = map[string]string{
 	"fps_max":                                      "frame-rate cap (0 = unlimited; default 400)",
-	"fps_max_ui":                                   "menu frame-rate cap",
+	"fps_max_ui":                                   "menu frame-rate cap (default 200)",
 	"cl_hud_telemetry_frametime_show":              "show frame time/FPS in the HUD (0 never, 1 poor, 2 always)",
 	"cl_hud_telemetry_ping_show":                   "show ping in the HUD (0/1/2)",
 	"cl_hud_telemetry_net_misdelivery_show":        "show packet loss in the HUD (0/1/2)",

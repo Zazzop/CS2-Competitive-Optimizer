@@ -24,6 +24,16 @@ var modules = []func() []*cli.Command{
 func init() {
 	// Cross-module hooks (kept as function values to avoid import cycles).
 	cs2.MaxRefreshAtFunc = display.MaxRefreshAt
+	cs2.GPUVendorFunc = func(c *cli.Ctx) (string, error) {
+		in, err := hw.Detect(c)
+		if err != nil {
+			return "", err
+		}
+		if g := in.PrimaryGPU(); g != nil {
+			return g.Vendor, nil
+		}
+		return "", nil
+	}
 	HardwareSummary = func(c *cli.Ctx) (any, error) { return hw.Detect(c) }
 }
 

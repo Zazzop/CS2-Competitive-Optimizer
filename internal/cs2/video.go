@@ -37,7 +37,7 @@ type VideoKey struct {
 // AveYo's CS2 launcher — never from Deadlock (r_citadel_*) configs.
 var videoKeys = []VideoKey{
 	{"setting.mat_vsync", "V-Sync", ImpactLatency, advice.ClassProven, "0 off / 1 on", "V-Sync adds render-queue latency; keep off (or G-SYNC + driver V-Sync + Reflex)"},
-	{"setting.r_low_latency", "NVIDIA Reflex", ImpactLatency, advice.ClassProven, "0 off / 1 on / 2 on+boost", "Reflex reduces system latency when GPU-bound; boost keeps GPU clocks up (more power)"},
+	{"setting.r_low_latency", "Reflex / Anti-Lag 2", ImpactLatency, advice.ClassProven, "0 off / 1 on / 2 on+boost (NVIDIA only)", "NVIDIA Reflex or AMD Anti-Lag 2 reduces system latency when GPU-bound; boost keeps GPU clocks up (more power)"},
 	{"setting.fullscreen", "Exclusive fullscreen", ImpactLatency, advice.ClassProven, "1 exclusive / 0 windowed", "fullscreen bypasses the DWM compositor; verify PresentMode with a benchmark"},
 	{"setting.coop_fullscreen", "Fullscreen windowed", ImpactLatency, advice.ClassProven, "0 / 1", "borderless goes through DWM unless Independent Flip engages"},
 	{"setting.msaa_samples", "MSAA", ImpactFPS, advice.ClassHardware, "0/2/4/8", "moderate GPU cost; matters only when GPU-bound"},
@@ -198,7 +198,7 @@ func (a videoAnalysis) CSV() ([]string, [][]string) {
 func videoCommands() []*cli.Command {
 	return []*cli.Command{
 		{Path: "cs2 video analyze", Summary: "Compare cs2_video.txt with a competitive profile (performance vs preference)", Run: runVideoAnalyze},
-		{Path: "cs2 integrity", Summary: "Check CS2 config files for corruption, foreign keys, read-only flags and conflicts", Run: runIntegrity},
+		{Path: "cs2 integrity", Summary: "Check CS2 config files for corruption, foreign keys, read-only flags and commands CS2 no longer has", Run: runIntegrity},
 	}
 }
 
@@ -239,6 +239,7 @@ func analyzeVideo(c *cli.Ctx, path, profile string, includePref bool) (videoAnal
 	if err != nil {
 		return videoAnalysis{}, err
 	}
+	p = forGPU(c, p)
 	v, err := LoadVideo(path)
 	if err != nil {
 		return videoAnalysis{}, err
@@ -357,17 +358,7 @@ func CheckIntegrity(cfgDir, gameCfgDir string) []IntegrityIssue {
 		}
 	}
 	if gameCfgDir != "" {
-		if b, err := os.ReadFile(filepath.Join(gameCfgDir, "autoexec.cfg")); err == nil {
-			for i, line := range strings.Split(string(b), "\n") {
-				f := strings.Fields(strings.TrimSpace(line))
-				if len(f) == 0 || strings.HasPrefix(f[0], "//") {
-					continue
-				}
-				if e, ok := catalogEntry("+" + f[0]); ok && e.Verdict == Deprecated {
-					add("autoexec.cfg", advice.Info, fmt.Sprintf("line %d: %s is a CS:GO-era command (%s)", i+1, f[0], e.Why), "remove the line")
-				}
-			}
-		}
+		out = append(out, checkConfigFile(gameCfgDir, "autoexec.cfg", 0, map[string]bool{})...)
 	}
 	return out
 }

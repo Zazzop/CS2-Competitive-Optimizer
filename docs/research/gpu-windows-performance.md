@@ -162,7 +162,7 @@ Sources:
 | CLI launch | `"<Steam>\steam.exe" -applaunch 730 +map_workshop 3240880604 <mapname>`. The client-side command form is **UNVERIFIED**. `host_workshop_map <id>` is the documented server-side command and likely also works from a listen server or client console (**UNVERIFIED**). Steam path: `HKCU\Software\Valve\Steam\SteamPath`. Valve's wiki shows `steam.exe -applaunch 730 -dev -console +map MyMap`: https://developer.valvesoftware.com/wiki/Command_line_options_(Source_2) | L |
 | `-benchmark` / `timedemo` | No CS2 evidence. `timedemo` is documented for Source 1 (https://developer.valvesoftware.com/wiki/Timedemo); CS2 support is **UNVERIFIED**. Valve warns that demo playback "may not reflect actual in-game performance". | L |
 | Demo fallback | Use `+playdemo <file.dem> +demo_quitafterplayback 1` together with PresentMon `--terminate_on_proc_exit`. Caveat: demos break after game updates. `demo_quitafterplayback` is listed as a CS2 command at https://csdb.gg/commands/demo-and-overwatch | M |
-| In-game FPS display | Settings › Game › Telemetry › "Show frame time and FPS". `cl_showfps 1` works; levels 2–4 are inconsistent across sources. `cq_netgraph 1` has conflicting reports and may be removed. Do not rely on any of them for measurement; use PresentMon. | M |
+| In-game FPS display | Settings › Game › Telemetry › "Show frame time and FPS". `cl_showfps 1` works; levels 2–4 are inconsistent across sources. `cq_netgraph` no longer exists (convar dump of 2026-12-16). Do not rely on any of them for measurement; use PresentMon. | M |
 | **Recommendation** | The primary benchmark is a user-driven 60 s PresentMon capture: practice server, same spot and route, `--delay 5`, repeated 3x. The map is optional when present. Compare **medians of 3 runs** and treat differences under about 3% or inside the run spread as noise. | A (methodology) |
 
 ---
@@ -357,7 +357,7 @@ Sources:
 | G-SYNC / VRR | Hardware-dependent. Competitive players often run uncapped with tearing for lowest latency. | NVIDIA guide | B |
 | Shader cache size | 10 GB or Unlimited | §6 | C |
 | "MSI mode", "GPU write combining" and other registry hacks | NVIDIA: "situational… can make latency worse". **Exclude.** | NVIDIA guide | D |
-| AMD | Anti-Lag 2 is integrated in CS2 (AMD announcement 2024; **verify** current menu name). Radeon Chill and Boost off for competitive play. | **UNVERIFIED** URL | B |
+| AMD | Anti-Lag 2 is integrated in CS2 and shares `r_low_latency` with Reflex: 1 = on, 2 = NVIDIA only (convar dump of 2026-12-16). Radeon Chill and Boost off for competitive play. | **UNVERIFIED** URL | B |
 
 ---
 

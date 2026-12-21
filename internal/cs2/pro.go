@@ -188,6 +188,25 @@ func LoadProfile(c *cli.Ctx, id string) (Profile, error) {
 	return Profile{}, fmt.Errorf("%w: unknown profile %q (available: %s)", cli.ErrUsage, id, strings.Join(ProfileIDs(c), ", "))
 }
 
+// GPUVendorFunc is wired by the app to the hardware module. It returns the
+// primary GPU's vendor ("NVIDIA", "AMD", …); nil or an error = unknown.
+var GPUVendorFunc func(c *cli.Ctx) (string, error)
+
+// forGPU adapts a profile to the installed GPU: r_low_latency 2 (on + boost)
+// is NVIDIA-only, so other vendors get 1 (AMD Anti-Lag 2 on).
+func forGPU(c *cli.Ctx, p Profile) Profile {
+	if GPUVendorFunc == nil || p.Video["setting.r_low_latency"] != "2" {
+		return p
+	}
+	vendor, err := GPUVendorFunc(c)
+	if err != nil || vendor == "" || vendor == "NVIDIA" {
+		return p
+	}
+	p.Video = merge(p.Video, map[string]string{"setting.r_low_latency": "1"})
+	p.Notes = append([]string{"r_low_latency is set to 1: boost (2) works only on NVIDIA GPUs, this PC has " + vendor + "."}, p.Notes...)
+	return p
+}
+
 // ProTrend is an aggregate statistic about professional players' settings.
 type ProTrend struct {
 	Setting string `json:"setting"`
@@ -301,6 +320,7 @@ func runProApply(c *cli.Ctx, args []string) error {
 	if err != nil {
 		return err
 	}
+	p = forGPU(c, p)
 	path, err := videoTarget(c, *account)
 	if err != nil {
 		return err

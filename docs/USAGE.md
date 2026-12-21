@@ -58,7 +58,7 @@ cs2opt pro apply low-latency --res 1024x768 --aspect 4:3 --apply   # CS2 closed
 cs2opt pro apply stable-frametime --fps-cap 300 --apply
 cs2opt pro new myprofile --from balanced           # custom profile (edit the JSON it prints)
 cs2opt cs2 autoexec --telemetry --apply             # HUD frametime/ping/loss telemetry
-cs2opt cs2 integrity                                # corrupt/foreign/read-only config files
+cs2opt cs2 integrity                                # corrupt/foreign/read-only files, obsolete commands
 cs2opt cs2 gsi install --apply                      # official Game State Integration
 cs2opt cs2 gsi monitor                              # live match/round/bomb/player events
 ```
@@ -187,7 +187,7 @@ Every command is listed below. Run `cs2opt <command> --help` for its flags.
 | `cs2opt cs2 detect` | Find Steam, libraries, CS2 install, users and config files |  |
 | `cs2opt cs2 gsi install` | Write the official Game State Integration config (read-only telemetry) | yes (preview unless `--apply`) |
 | `cs2opt cs2 gsi monitor` | Listen for GSI snapshots and log match/round/bomb/player events |  |
-| `cs2opt cs2 integrity` | Check CS2 config files for corruption, foreign keys, read-only flags and conflicts |  |
+| `cs2opt cs2 integrity` | Check CS2 config files for corruption, foreign keys, read-only flags and commands CS2 no longer has |  |
 | `cs2opt cs2 launch analyze` | Classify current launch options: useful / deprecated / redundant / harmful |  |
 | `cs2opt cs2 launch catalog` | Show the launch-option evidence catalog |  |
 | `cs2opt cs2 launch set` | Write cleaned or custom launch options to Steam (Steam must be closed) | yes (preview unless `--apply`) |

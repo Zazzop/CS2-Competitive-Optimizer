@@ -326,3 +326,73 @@ func TestProApplyKeepsRefreshWhenResolutionNotOffered(t *testing.T) {
 		t.Fatal("missing warning")
 	}
 }
+
+func TestConfigCommands(t *testing.T) {
+	for in, want := range map[string]string{
+		`fps_max 0 // cap`:                    "fps_max,0",
+		`bind "k" "cl_crosshairsize 2; jump"`: "bind,k,cl_crosshairsize 2; jump",
+		`a 1;b "x y" ;; c`:                    "a,1|b,x y|c",
+		`// only a comment`:                   "",
+		`say "http://x"`:                      "say,http://x",
+		`bind k ""`:                           "bind,k,",
+		"rate 1\r":                            "rate,1",
+	} {
+		var got []string
+		for _, cmd := range configCommands(in) {
+			got = append(got, strings.Join(cmd, ","))
+		}
+		if s := strings.Join(got, "|"); s != want {
+			t.Errorf("%q: got %q, want %q", in, s, want)
+		}
+	}
+}
+
+func TestObsoleteConvarsInConfigs(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, text string) {
+		p := filepath.Join(dir, name)
+		_ = os.MkdirAll(filepath.Dir(p), 0o755)
+		if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("autoexec.cfg", "// cl_crosshairsize 1\nfps_max 400\nCL_UpdateRate 128\nbind \"k\" \"viewmodel_fov 68; cl_righthand 0\"\nexec sub/crosshair\nexec ../outside\nexec missing\n")
+	write("sub/crosshair.cfg", "cl_crosshair_length 4\ncl_crosshairgap -2\nexec autoexec\n")
+	if err := os.WriteFile(filepath.Join(filepath.Dir(dir), "outside.cfg"), []byte("cl_updaterate 1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, i := range checkConfigFile(dir, "autoexec.cfg", 0, map[string]bool{}) {
+		got = append(got, i.File+" "+strings.Fields(i.Problem)[1]+strings.Fields(i.Problem)[2])
+	}
+	want := "autoexec.cfg 3:CL_UpdateRate|autoexec.cfg 4:cl_righthand|sub/crosshair.cfg 2:cl_crosshairgap"
+	if s := strings.Join(got, "|"); s != want {
+		t.Fatalf("got  %q\nwant %q", s, want)
+	}
+	for name := range autoexecAllowed {
+		if _, bad := obsoleteConvars[name]; bad {
+			t.Errorf("cs2opt itself writes %s, which is listed as obsolete", name)
+		}
+	}
+}
+
+func TestBoostIsOnlyWrittenForNvidia(t *testing.T) {
+	defer func() { GPUVendorFunc = nil }()
+	base, err := LoadProfile(nil, "low-latency")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		vendor string
+		err    error
+		want   string
+	}{{"NVIDIA", nil, "2"}, {"AMD", nil, "1"}, {"Intel", nil, "1"}, {"", nil, "2"}, {"AMD", errors.New("no CIM"), "2"}} {
+		GPUVendorFunc = func(*cli.Ctx) (string, error) { return c.vendor, c.err }
+		if got := forGPU(nil, base).Video["setting.r_low_latency"]; got != c.want {
+			t.Errorf("%q %v: r_low_latency = %s, want %s", c.vendor, c.err, got, c.want)
+		}
+	}
+	if base.Video["setting.r_low_latency"] != "2" {
+		t.Error("the built-in profile was modified")
+	}
+}

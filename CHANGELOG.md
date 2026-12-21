@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- `cs2 integrity` reports about 40 commands that no longer work in CS2, with their replacement. It includes the crosshair commands replaced in September 2026 and looks inside binds and exec'd files.
+- `pro apply low-latency` writes Reflex "On + Boost" only on NVIDIA GPUs. AMD gets Anti-Lag 2 "On", because CS2 documents the boost value as NVIDIA-only.
+- Launch-option texts corrected for `+cl_interp`, `+cl_interp_ratio`, `+cl_updaterate`, `+cl_cmdrate` and `+rate`.
+- GitHub runs gofmt, vet, the unit tests and a build on Windows for every change.
+
 ## 1.0.0 — 2026-12-18
 
 First release.
