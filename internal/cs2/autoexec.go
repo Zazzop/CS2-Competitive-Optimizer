@@ -16,7 +16,7 @@ import (
 // autoexecAllowed is the allowlist of convars cs2opt will write, with what
 // each does. Only numeric values are ever written.
 var autoexecAllowed = map[string]string{
-	"fps_max":                                      "frame-rate cap (0 = unlimited; default 400)",
+	"fps_max":                                      "frame-rate cap (0 = unlimited; default 400); applies at game start or in the main menu, CS2 ignores changes while you are on a server",
 	"fps_max_ui":                                   "menu frame-rate cap (default 200)",
 	"cl_hud_telemetry_frametime_show":              "show frame time/FPS in the HUD (0 never, 1 poor, 2 always)",
 	"cl_hud_telemetry_ping_show":                   "show ping in the HUD (0/1/2)",

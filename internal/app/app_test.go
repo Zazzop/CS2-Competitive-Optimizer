@@ -38,7 +38,7 @@ func TestWiring(t *testing.T) {
 		}
 	}
 	for _, p := range optProfiles {
-		for _, s := range p.Steps {
+		for _, s := range append(append([]Step{}, p.Steps...), p.CS2Steps...) {
 			cmd, _ := a.Resolve(s.Argv)
 			if cmd == nil {
 				t.Errorf("optimize %s step %v resolves to nothing", p.ID, s.Argv)
@@ -144,6 +144,7 @@ func TestMutatingFlagsWithoutApplyChangeNothing(t *testing.T) {
 		{"cs2", "gsi", "install"},
 		{"pro", "apply", "low-latency"},
 		{"optimize", "--profile", "low-latency"},
+		{"optimize", "--profile", "low-latency", "--cs2-settings"},
 		{"rollback", "--all"},
 	}
 	a := Build()

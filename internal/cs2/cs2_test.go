@@ -34,8 +34,8 @@ func TestAnalyzeLaunch(t *testing.T) {
 	for _, o := range a.Options {
 		verdicts[o.Token.Name] = o.Verdict
 	}
-	if verdicts["-threads"] != Harmful || verdicts["-allow_third_party_software"] != Harmful {
-		t.Errorf("harmful not detected: %v", verdicts)
+	if verdicts["-threads"] != Redundant || verdicts["-allow_third_party_software"] != Harmful {
+		t.Errorf("verdicts = %v", verdicts)
 	}
 	if verdicts["+cl_updaterate"] != Deprecated || verdicts["-novid"] != Redundant || verdicts["-foo"] != Unknown {
 		t.Errorf("classification wrong: %v", verdicts)
@@ -48,6 +48,80 @@ func TestAnalyzeLaunch(t *testing.T) {
 	}
 	if empty := AnalyzeLaunch(""); empty.Recommended != "" || len(empty.Options) != 0 {
 		t.Errorf("empty analysis: %+v", empty)
+	}
+}
+
+// -noreflex and -noantilag are the player's choice: the evidence is mixed, so
+// --clean must never strip them, whatever else it removes.
+func TestLowLatencyOffIsKeptByClean(t *testing.T) {
+	a := AnalyzeLaunch("-novid -noreflex -threads 8 -NOANTILAG -insecure +r_drawparticles 0")
+	if a.Recommended != "-noreflex -NOANTILAG" {
+		t.Errorf("recommended = %q", a.Recommended)
+	}
+	for _, o := range a.Options {
+		if (o.Token.Name == "-noreflex" || o.Token.Name == "-NOANTILAG") && (o.Verdict != Neutral || o.Class != "E") {
+			t.Errorf("%s = %s/%s, want neutral/E", o.Token.Name, o.Verdict, o.Class)
+		}
+	}
+}
+
+func TestLowLatencyOffOption(t *testing.T) {
+	defer func() { GPUVendorFunc = nil }()
+	for _, c := range []struct{ vendor, opts, want string }{
+		{"NVIDIA", "-noreflex", optNoReflex}, {"NVIDIA", "-noantilag", ""}, {"NVIDIA", "-high", ""},
+		{"AMD", "-noantilag", optNoAntiLag}, {"AMD", "-noreflex", ""},
+		{"", "-NoReflex", optNoReflex}, {"", "-noantilag", optNoAntiLag}, {"", "", ""},
+	} {
+		GPUVendorFunc = func(*cli.Ctx) (string, error) { return c.vendor, nil }
+		if got := lowLatencyOffOption(nil, c.opts); got != c.want {
+			t.Errorf("%s %q = %q, want %q", c.vendor, c.opts, got, c.want)
+		}
+	}
+}
+
+// With -noreflex set, neither the scan, nor the video comparison, nor
+// 'pro apply' may push Reflex; the driver's Low Latency Mode is mentioned.
+func TestNoReflexPushWhenReflexIsOff(t *testing.T) {
+	tc, video, local, _ := fakeInstall(t)
+	b, _ := os.ReadFile(local)
+	if err := os.WriteFile(local, []byte(strings.Replace(string(b), "-novid", "-noreflex", 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a, err := analyzeVideo(tc.Ctx, video, "balanced", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range a.Diffs {
+		if d.Key == keyLowLatency {
+			t.Errorf("Reflex suggested although -noreflex is set: %+v", d)
+		}
+	}
+	if !strings.Contains(strings.Join(a.Notes, " "), "Low Latency Mode") {
+		t.Errorf("no hint about the driver setting: %v", a.Notes)
+	}
+	fs, err := checkLaunch(tc.Ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, f := range fs {
+		if f.ID == "launch-noreflex" {
+			found = true
+			if f.Severity != "info" || f.Fix != "" {
+				t.Errorf("-noreflex finding = %+v", f)
+			}
+		}
+	}
+	if !found {
+		t.Error("-noreflex is not explained")
+	}
+	tc.Opts.Apply, tc.Opts.Yes, tc.Elevated = true, true, true
+	if err := runProApply(tc.Ctx, []string{"low-latency"}); err != nil {
+		t.Fatal(err)
+	}
+	v, _ := LoadVideo(video)
+	if v.Get(keyLowLatency) != "0" || v.Get("setting.mat_vsync") != "0" {
+		t.Errorf("r_low_latency = %s, V-Sync = %s", v.Get(keyLowLatency), v.Get("setting.mat_vsync"))
 	}
 }
 
