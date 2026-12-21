@@ -71,6 +71,10 @@ type dxgiAdapterDesc1 struct {
 
 const dxgiAdapterFlagSoftware = 2
 
+// The directive keeps the variables behind the uintptr arguments on the heap:
+// Go may move the stack during the call, and COM would write to the old place.
+//
+//go:uintptrescapes
 func comCall(obj unsafe.Pointer, index int, args ...uintptr) uintptr {
 	vtbl := *(*unsafe.Pointer)(obj)
 	fn := *(*uintptr)(unsafe.Add(vtbl, uintptr(index)*unsafe.Sizeof(uintptr(0))))
