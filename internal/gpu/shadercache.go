@@ -162,7 +162,7 @@ func (shaderCacheHandler) Validate(e *journal.Entry) error {
 }
 
 func (shaderCacheHandler) Revert(context.Context, journal.Env, *journal.Entry) error {
-	return errors.New("shader caches cannot be restored and do not need to be: the driver/Windows/Steam rebuild them automatically the next time each game runs (expect a few minutes of first-run stutter)")
+	return journal.CannotUndo("shader caches cannot be restored and do not need to be: the driver/Windows/Steam rebuild them automatically the next time each game runs (expect a few minutes of first-run stutter)")
 }
 
 // ShaderCacheReport is the result of gpu shadercache.
@@ -271,7 +271,7 @@ func renderCaches(c *cli.Ctx, rep ShaderCacheReport) {
 	}
 	u.Table([]string{"CACHE", "SIZE", "PATH"}, rows)
 	u.KV([][2]string{{"Total", human(rep.Total)}})
-	u.Info("Shader cache size limit (NVCP › Shader Cache Size: 10 GB/Unlimited) is a driver-profile setting — change it in the NVIDIA Control Panel.")
+	u.Info("The size limit is a driver setting: NVIDIA App › Graphics › Shader Cache Size. The default is fine unless the cache keeps filling up.")
 }
 
 func human(b int64) string {

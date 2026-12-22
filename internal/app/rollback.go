@@ -1,7 +1,9 @@
 package app
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"strconv"
 
 	"github.com/Zazzop/cs2opt/internal/cli"
@@ -44,12 +46,26 @@ func rollbackCommands() []*cli.Command {
 	}
 }
 
-func listSessions(c *cli.Ctx, detail bool) error {
+// readSessions loads all sessions, newest first. It names the journal files
+// that cannot be read: without this, "nothing to roll back" would hide changes
+// that are still in place.
+func readSessions(c *cli.Ctx) (*journal.Store, []*journal.Session, error) {
 	st, err := c.Journal()
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 	ss, err := st.Sessions()
+	if errors.Is(err, fs.ErrPermission) {
+		return nil, nil, cli.ErrNeedAdmin // the folder is for administrators only
+	}
+	for _, err := range st.Unreadable {
+		c.UI.Warn("a rollback file cannot be read, so its changes cannot be undone automatically: %v", err)
+	}
+	return st, ss, err
+}
+
+func listSessions(c *cli.Ctx, detail bool) error {
+	_, ss, err := readSessions(c)
 	if err != nil {
 		return err
 	}
@@ -81,45 +97,42 @@ func listSessions(c *cli.Ctx, detail bool) error {
 }
 
 func runRollback(c *cli.Ctx, args []string) error {
-	fs := c.Flags("rollback", "")
-	last := fs.Bool("last", false, "revert the most recent session")
-	all := fs.Bool("all", false, "revert every session, newest first")
-	if err := cli.Parse(fs, args, true); err != nil {
+	flags := c.Flags("rollback", "")
+	last := flags.Bool("last", false, "revert the most recent session")
+	all := flags.Bool("all", false, "revert every session, newest first")
+	if err := cli.Parse(flags, args, true); err != nil {
 		return err
 	}
-	st, err := c.Journal()
-	if err != nil {
-		return err
+	if flags.NArg() == 0 && !*all && !*last {
+		return listSessions(c, false)
 	}
-	sessions, err := st.Sessions()
+	st, sessions, err := readSessions(c)
 	if err != nil {
 		return err
 	}
 	var targets []*journal.Session
 	switch {
-	case fs.NArg() > 0:
-		s, err := st.Load(fs.Arg(0))
+	case flags.NArg() > 0:
+		s, err := st.Load(flags.Arg(0))
 		if err != nil {
-			return fmt.Errorf("%w: session %q not found", cli.ErrUsage, fs.Arg(0))
+			return fmt.Errorf("%w: session %q not found", cli.ErrUsage, flags.Arg(0))
 		}
 		targets = append(targets, s)
 	case *all:
 		targets = sessions
-	case *last:
+	default: // --last
 		for _, s := range sessions {
 			if s.Pending() > 0 {
 				targets = append(targets, s)
 				break
 			}
 		}
-	default:
-		return listSessions(c, false)
 	}
 	plan := cli.Plan{Title: "Rollback"}
 	for _, s := range targets {
 		for i := len(s.Entries) - 1; i >= 0; i-- {
 			e := s.Entries[i]
-			if e.State == journal.Reverted {
+			if e.State == journal.Reverted || e.State == journal.NotReversible {
 				continue
 			}
 			plan.Changes = append(plan.Changes, cli.Change{
@@ -132,13 +145,18 @@ func runRollback(c *cli.Ctx, args []string) error {
 		return err
 	}
 	var results []journal.RollbackResult
-	failed := 0
+	reverted, permanent, failed := 0, 0, 0
 	for _, s := range targets {
 		for _, r := range s.Rollback(c) {
 			results = append(results, r)
-			if r.OK {
+			switch {
+			case r.OK:
+				reverted++
 				c.UI.OK("reverted %s", r.Target)
-			} else {
+			case r.NotReversible:
+				permanent++
+				c.UI.Warn("not reversible: %s: %s", r.Target, r.Error)
+			default:
 				failed++
 				c.UI.Fail("could not revert %s: %s", r.Target, r.Error)
 			}
@@ -150,6 +168,9 @@ func runRollback(c *cli.Ctx, args []string) error {
 	if failed > 0 {
 		return fmt.Errorf("%d change(s) could not be reverted; they remain listed for retry", failed)
 	}
-	c.UI.OK("rollback complete (%d change(s)); some settings need a reboot or a CS2 restart to take effect", len(results))
+	if permanent > 0 {
+		c.UI.Info("%d entry(ies) cannot be undone (see above) and will not be listed again", permanent)
+	}
+	c.UI.OK("rollback complete (%d change(s) reverted); some settings need a reboot or a CS2 restart to take effect", reverted)
 	return nil
 }

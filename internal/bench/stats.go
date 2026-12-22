@@ -12,6 +12,7 @@ type Frame struct {
 	GPUBusyMs     float64 // NaN if absent
 	DisplayMs     float64 // MsBetweenDisplayChange, NaN if absent
 	ClickToPhoton float64 // NaN if absent/NA
+	InputMs       float64 // earliest key or mouse input of the frame to its display; NaN if absent/NA
 	PresentMode   string
 }
 
@@ -51,8 +52,14 @@ type Metrics struct {
 	PresentModes  []Share `json:"presentModes"`
 	ClickToPhoton float64 `json:"clickToPhotonAvgMs,omitempty"`
 	ClickSamples  int     `json:"clickSamples,omitempty"`
-	// Halves holds Avg/P1 of the first and second half of the capture; their
-	// difference is a within-run noise estimate used by compare.
+	// InputLatency is the median of MsAllInputToPhotonLatency over the frames
+	// that had input. It starts when Windows sees the input and ends when the
+	// frame is handed to the display: no mouse, USB or monitor delay.
+	InputLatency float64 `json:"inputLatencyMedianMs,omitempty"`
+	InputSamples int     `json:"inputSamples,omitempty"`
+	// Halves holds Avg/P1 of the first and second half of the capture: a hint
+	// that the scene or the clocks drifted inside one run. It says nothing
+	// about how much separate runs differ.
 	Halves [2]HalfMetrics `json:"halves"`
 }
 
@@ -291,6 +298,16 @@ func Compute(frames []Frame, o Options) Metrics {
 	if len(ctp) > 0 {
 		m.ClickToPhoton, _ = meanStd(ctp)
 		m.ClickSamples = len(ctp)
+	}
+	var in []float64
+	for _, f := range frames {
+		if f.InputMs > 0 { // false for NaN
+			in = append(in, f.InputMs)
+		}
+	}
+	if len(in) > 0 {
+		sort.Float64s(in)
+		m.InputLatency, m.InputSamples = QuantileR8(in, 0.5), len(in)
 	}
 	if len(ft) >= 20 {
 		h := len(ft) / 2

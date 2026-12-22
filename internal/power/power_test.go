@@ -9,6 +9,7 @@ import (
 
 	"github.com/Zazzop/cs2opt/internal/cli"
 	"github.com/Zazzop/cs2opt/internal/core"
+	"github.com/Zazzop/cs2opt/internal/hw"
 	"github.com/Zazzop/cs2opt/internal/journal"
 )
 
@@ -155,5 +156,40 @@ func TestAnalyzeAndShowErrors(t *testing.T) {
 	tc := cli.NewTestCtx(t.TempDir(), "", false)
 	if err := runShow(tc.Ctx, nil); err == nil {
 		t.Error("missing powercfg must error")
+	}
+}
+
+// On a CPU with V-Cache on one of two CCDs the high plans need --force; other
+// CPUs, and the way back to Balanced, are not affected.
+func TestHighPlanGuardOnDualCCDX3D(t *testing.T) {
+	const key = `HARDWARE\DESCRIPTION\System\CentralProcessor\0`
+	for _, c := range []struct {
+		cpu    string
+		args   []string
+		refuse bool
+	}{
+		{"AMD Ryzen 9 7950X3D 16-Core Processor", []string{"--plan", "high"}, true},
+		{"AMD Ryzen 9 9955HX3D 16-Core Processor", []string{"--plan", "ultimate"}, true},
+		{"AMD Ryzen 9 1234X3D 24-Core Processor", []string{"--plan", "high"}, true},
+		{"AMD Ryzen 9 7950X3D 16-Core Processor", []string{"--plan", "high", "--force"}, false},
+		{"AMD Ryzen 9 7950X3D 16-Core Processor", []string{"--plan", "balanced"}, false},
+		{"AMD Ryzen 9 9950X3D2 Dual Edition 16-Core Processor", []string{"--plan", "high"}, false},
+		{"AMD Ryzen 7 7800X3D 8-Core Processor", []string{"--plan", "high"}, false},
+		{"", []string{"--plan", "high"}, false},
+	} {
+		tc := ctx(t, fx(t, "powercfg-list-tr-synthetic.txt"), false)
+		tc.FReg.Set("HKLM", key, "ProcessorNameString", core.String(c.cpu))
+		err := runSet(tc.Ctx, c.args)
+		if refused := err != nil && strings.Contains(err.Error(), "--force"); refused != c.refuse {
+			t.Errorf("%s %v: err = %v, want refusal %v", c.cpu, c.args, err, c.refuse)
+		}
+	}
+	f := Analyze(State{Active: GUIDHigh, ActiveName: "High performance", X3DLayout: hw.X3DOneOf2})[0]
+	if f.Severity != "warning" || !strings.Contains(f.Fix, "balanced") {
+		t.Errorf("high plan on dual-CCD X3D = %+v", f)
+	}
+	f = Analyze(State{Active: GUIDBalanced, ActiveName: "Balanced"})[0]
+	if f.Severity != "info" || f.Fix != "" {
+		t.Errorf("Balanced needs no change: %+v", f)
 	}
 }

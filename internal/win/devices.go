@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Zazzop/cs2opt/internal/cli"
+	"github.com/Zazzop/cs2opt/internal/core"
 	"github.com/Zazzop/cs2opt/internal/journal"
 	"github.com/Zazzop/cs2opt/internal/win/pnp"
 )
@@ -121,7 +122,7 @@ func (deviceHandler) Revert(_ context.Context, _ journal.Env, e *journal.Entry) 
 	if failedApply(e) {
 		return nil
 	}
-	return errors.New("a removed ghost device cannot be restored by rollback; it re-appears (and its driver reinstalls from the DriverStore) when the hardware is reconnected — per-device settings are lost")
+	return journal.CannotUndo("a removed ghost device cannot be restored by rollback; it re-appears (and its driver reinstalls from the DriverStore) when the hardware is reconnected — per-device settings are lost")
 }
 
 func runDevices(c *cli.Ctx, args []string) error {
@@ -202,7 +203,7 @@ func runDevices(c *cli.Ctx, args []string) error {
 	for _, d := range targets {
 		d := d
 		err := ss.Do(c, kindDevice, "device "+d.InstanceID, d, map[string]string{"state": "removed"}, func() error {
-			_, err := c.Run.Run(c, "pnputil.exe", "/remove-device", d.InstanceID)
+			_, err := c.Run.Run(core.WithTimeout(c, core.TimeoutChange), "pnputil.exe", "/remove-device", d.InstanceID)
 			return err
 		})
 		if err != nil {

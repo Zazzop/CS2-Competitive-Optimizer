@@ -10,7 +10,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -39,7 +39,7 @@ func Commands() []*cli.Command {
 		{Path: "benchmark stop", Summary: "Stop the manual capture and analyse it", Run: runStop},
 		{Path: "benchmark list", Summary: "List saved benchmark sessions", Run: runList},
 		{Path: "benchmark show", Summary: "Show one session's statistics: benchmark show <id>", Run: runShow},
-		{Path: "benchmark compare", Summary: "Compare two sessions with a noise threshold: benchmark compare <a> <b>", Run: runCompare},
+		{Path: "benchmark compare", Summary: "Compare two sets of runs by label or id, with a 95% range: benchmark compare <before> <after>", Run: runCompare},
 		{Path: "benchmark export", Summary: "Export a session: benchmark export <id> --to DIR (raw CSV + summary + telemetry)", Run: runExport},
 		{Path: "benchmark import", Summary: "Analyse an existing PresentMon CSV: benchmark import <file.csv>", Run: runImport},
 		{Path: "tools status", Summary: "PresentMon location, pinned hash check and capture rights", Run: runToolsStatus},
@@ -50,7 +50,8 @@ func Commands() []*cli.Command {
 // presentMonRunner executes PresentMon (blocking); swapped in tests to
 // write a synthetic CSV instead of capturing.
 var presentMonRunner = func(c *cli.Ctx, exe string, args []string) error {
-	out, err := c.Run.Run(c, exe, args...)
+	// PresentMon ends by itself after --delay + --timed (at most 32 minutes).
+	out, err := c.Run.Run(core.WithTimeout(c, 40*time.Minute), exe, args...)
 	if err != nil {
 		return fmt.Errorf("PresentMon failed: %w (%s)", err, strings.TrimSpace(string(out)))
 	}
@@ -72,11 +73,14 @@ func requireCapture(c *cli.Ctx, process string, needRunning bool) (string, strin
 }
 
 func runBenchmark(c *cli.Ctx, args []string) error {
-	fs := c.Flags("benchmark run", "Captures with PresentMon (ETW, no injection — VAC/FACEIT safe). Needs admin or 'Performance Log Users'.\n"+
-		"Play the same route/situation for every run (e.g. a practice server) and compare with 'benchmark compare'.")
+	fs := c.Flags("benchmark run", "Captures with PresentMon. It reads Windows event tracing (ETW) and does not touch the game process. FACEIT and Valve publish no\n"+
+		"statement about PresentMon, so measure on a local map, not in a match. Needs admin or 'Performance Log Users'.\n"+
+		"Take 5 runs per side on the same route: --runs 5 --label before, change one thing, --runs 5 --label after, then\n"+
+		"'cs2opt benchmark compare before after'. Between runs the tool waits for you.")
 	dur := fs.Int("duration", c.Cfg.BenchmarkSeconds, "capture seconds")
-	delay := fs.Int("delay", 5, "seconds to wait before recording (load/settle)")
-	runs := fs.Int("runs", 1, "number of runs (1-5); compare medians across runs")
+	delay := fs.Int("delay", 10, "seconds between start and recording (time to get back into the game)")
+	runs := fs.Int("runs", 1, fmt.Sprintf("number of runs (1-%d); a comparison needs at least %d per side, better %d", maxRuns, minRuns, goodRuns))
+	gap := fs.Int("gap", 0, "seconds to wait between runs instead of asking you to press Enter")
 	label := fs.String("label", "", "label stored with the session (e.g. 'baseline', 'hags-on')")
 	note := fs.String("note", "", "free text note")
 	process := fs.String("process", "cs2.exe", "process to capture")
@@ -85,8 +89,8 @@ func runBenchmark(c *cli.Ctx, args []string) error {
 	if err := cli.Parse(fs, args, false); err != nil {
 		return err
 	}
-	if *dur < 5 || *dur > 1800 || *runs < 1 || *runs > 5 || *delay < 0 || *delay > 120 {
-		return fmt.Errorf("%w: --duration 5-1800, --runs 1-5, --delay 0-120", cli.ErrUsage)
+	if *dur < 5 || *dur > 1800 || *runs < 1 || *runs > maxRuns || *delay < 0 || *delay > 120 || *gap < 0 || *gap > 600 {
+		return fmt.Errorf("%w: --duration 5-1800, --runs 1-%d, --delay 0-120, --gap 0-600", cli.ErrUsage, maxRuns)
 	}
 	exe, src, err := requireCapture(c, *process, true)
 	if err != nil {
@@ -96,12 +100,16 @@ func runBenchmark(c *cli.Ctx, args []string) error {
 	if *runs > 1 {
 		group = newID(*label, time.Now())
 	}
+	env := readEnv(c, time.Now())
+	if env.UptimeMin < 5 {
+		c.UI.Warn("Windows started %d minute(s) ago: wait until about 5 minutes after sign-in, or background work lowers the result", env.UptimeMin)
+	}
 	var done []*Summary
 	for r := 1; r <= *runs; r++ {
-		if c.Err() != nil {
+		if c.Err() != nil || (r > 1 && !nextRun(c, r, *runs, *delay, *gap)) {
 			break
 		}
-		id := newID(*label, time.Now())
+		id := freshID(c, *label, time.Now())
 		if *runs > 1 {
 			id += fmt.Sprintf("-r%d", r)
 		}
@@ -115,7 +123,7 @@ func runBenchmark(c *cli.Ctx, args []string) error {
 		csvPath := filepath.Join(dir, "presentmon.csv")
 		started := time.Now()
 		sp := c.UI.Spin(fmt.Sprintf("run %d/%d: recording %s for %ds after %ds delay — keep playing", r, *runs, *process, *dur, *delay))
-		verNote, verr := verifyBeforeRun(exe, src)
+		verNote, verr := verifyBeforeRun(c, exe, src)
 		if verr != nil {
 			sp.Stop()
 			return verr
@@ -137,7 +145,7 @@ func runBenchmark(c *cli.Ctx, args []string) error {
 		if err != nil {
 			return fmt.Errorf("run %d: %w", r, err)
 		}
-		s.ID, s.Label, s.Note, s.Group, s.Source, s.Started, s.Requested = id, *label, *note, group, "presentmon-timed", started, *dur
+		s.ID, s.Label, s.Note, s.Group, s.Source, s.Started, s.Requested, s.Env = id, *label, *note, group, "presentmon-timed", started, *dur, env
 		if *runs > 1 {
 			s.Run = r
 		}
@@ -172,8 +180,12 @@ func runBenchmark(c *cli.Ctx, args []string) error {
 			renderSummary(c, s)
 		}
 	}
-	if len(done) > 1 && !c.Opts.JSON {
-		renderRunSpread(c, done)
+	if !c.Opts.JSON {
+		if len(done) > 1 {
+			renderRunSpread(c, done)
+		} else if len(done) == 1 {
+			c.UI.Info("one run cannot show whether a change helped: use --runs %d and a --label on each side", goodRuns)
+		}
 	}
 	if c.Opts.JSON || c.Opts.Out != "" {
 		return c.Emit(done, nil)
@@ -181,28 +193,48 @@ func runBenchmark(c *cli.Ctx, args []string) error {
 	return nil
 }
 
-func renderRunSpread(c *cli.Ctx, ss []*Summary) {
-	med := func(get func(*Summary) float64) (float64, float64) {
-		var v []float64
-		for _, s := range ss {
-			v = append(v, get(s))
-		}
-		sort.Float64s(v)
-		m := v[len(v)/2]
-		if len(v)%2 == 0 {
-			m = (v[len(v)/2-1] + v[len(v)/2]) / 2
-		}
-		spread := 0.0
-		if m > 0 {
-			spread = 100 * (v[len(v)-1] - v[0]) / m
-		}
-		return m, spread
+// maxRuns limits one 'benchmark run'.
+const maxRuns = 10
+
+// sleep is swapped in tests.
+var sleep = func(c *cli.Ctx, d time.Duration) {
+	select {
+	case <-c.Done():
+	case <-time.After(d):
 	}
-	am, as := med(func(s *Summary) float64 { return s.Metrics.AvgFPS })
-	pm, ps := med(func(s *Summary) float64 { return s.Metrics.P1FPS })
-	c.UI.Header(fmt.Sprintf("Across %d runs (median, spread max-min)", len(ss)))
-	c.UI.KV([][2]string{{"Avg FPS", fmt.Sprintf("%.1f (spread %.1f%%)", am, as)}, {"P1 FPS", fmt.Sprintf("%.1f (spread %.1f%%)", pm, ps)}})
-	c.UI.Info("differences smaller than the run spread (or 3%%) between configurations are noise")
+}
+
+// nextRun gives the player time to go back to the start of the route: it asks
+// for Enter, or waits --gap seconds. false = stop here and keep what we have.
+func nextRun(c *cli.Ctx, r, runs, delay, gap int) bool {
+	if gap == 0 && c.UI.Interactive {
+		c.UI.Info("run %d/%d: go back to the start of your route, press Enter here, then switch to the game. Recording starts %d s later.", r, runs, delay)
+		return !strings.EqualFold(c.UI.Ask("Enter = next run, q = stop: "), "q") && c.Err() == nil
+	}
+	if gap == 0 {
+		gap = 20
+	}
+	c.UI.Info("run %d/%d starts in %d s: go back to the start of your route", r, runs, gap)
+	sleep(c, time.Duration(gap)*time.Second)
+	return c.Err() == nil
+}
+
+// renderRunSpread shows how much the runs differed: that spread, not the
+// number of frames, decides which changes can be seen at all.
+func renderRunSpread(c *cli.Ctx, ss []*Summary) {
+	line := func(get func(Metrics) float64) string {
+		v := metricValues(ss, get)
+		t := fmt.Sprintf("%.1f (runs from %.1f to %.1f", geoMean(v), slices.Min(v), slices.Max(v))
+		if _, variance, ok := logMeanVar(v); ok {
+			t += fmt.Sprintf(", spread ±%.1f%%", 100*math.Expm1(math.Sqrt(variance)))
+		}
+		return t + ")"
+	}
+	c.UI.Header(fmt.Sprintf("Across %d runs", len(ss)))
+	c.UI.KV([][2]string{{"Average FPS", line(func(m Metrics) float64 { return m.AvgFPS })}, {"P1 FPS", line(func(m Metrics) float64 { return m.P1FPS })}})
+	if len(ss) < minRuns {
+		c.UI.Info("a comparison needs at least %d runs per side, better %d", minRuns, goodRuns)
+	}
 }
 
 func activeFile(c *cli.Ctx) string { return filepath.Join(benchRoot(c), "active.json") }
@@ -222,14 +254,14 @@ func runStart(c *cli.Ctx, args []string) error {
 	if err != nil {
 		return err
 	}
-	verNote, err := verifyBeforeRun(exe, src)
+	verNote, err := verifyBeforeRun(c, exe, src)
 	if err != nil {
 		return err
 	}
 	if verNote != "" {
 		c.UI.Warn("%s", verNote)
 	}
-	id := newID(*label, time.Now())
+	id := freshID(c, *label, time.Now())
 	dir, err := sessionDir(c, id)
 	if err != nil {
 		return err
@@ -288,6 +320,14 @@ func runStop(c *cli.Ctx, args []string) error {
 	if err := jsonUnmarshal(b, &a); err != nil {
 		return fmt.Errorf("active capture state is corrupt: %w", err)
 	}
+	// active.json is user-writable: run its program under the same rules as at the start.
+	src := srcPath
+	if exe, s, err := Locate(c); err == nil && strings.EqualFold(exe, a.Exe) {
+		src = s
+	}
+	if _, err := verifyBeforeRun(c, a.Exe, src); err != nil {
+		return err
+	}
 	if _, err := c.Run.Run(c, a.Exe, "--terminate_existing_session", "--session_name", SessionName); err != nil {
 		c.UI.Warn("PresentMon stop returned: %v", err)
 	}
@@ -299,7 +339,7 @@ func runStop(c *cli.Ctx, args []string) error {
 	if err != nil {
 		return err
 	}
-	s.ID, s.Label, s.Note, s.Source, s.Started, s.PresentMon = a.ID, a.Label, a.Note, "presentmon-manual", a.Started, a.Exe
+	s.ID, s.Label, s.Note, s.Source, s.Started, s.PresentMon, s.Env = a.ID, a.Label, a.Note, "presentmon-manual", a.Started, a.Exe, readEnv(c, time.Now())
 	s.Notes = append(s.Notes, "manual session: no telemetry sampled")
 	if err := saveSummary(c, s); err != nil {
 		return err
@@ -361,38 +401,66 @@ func runShow(c *cli.Ctx, args []string) error {
 }
 
 func runCompare(c *cli.Ctx, args []string) error {
-	ids, err := oneID(c, "benchmark compare", args, 2)
+	fs := c.Flags("benchmark compare", "Usage: cs2opt benchmark compare <before> <after>\n"+
+		"Each side is a label (all runs with it), the id of a 'benchmark run --runs N' group, or one run id.\n"+
+		"A verdict needs at least 3 runs per side: the range comes from how much whole runs differ, not from the frames inside one run.")
+	if err := cli.Parse(fs, args, true); err != nil {
+		return err
+	}
+	if fs.NArg() != 2 {
+		return fmt.Errorf("%w: benchmark compare <before> <after>: two labels or ids, see 'cs2opt benchmark list'", cli.ErrUsage)
+	}
+	a, err := resolveRuns(c, fs.Arg(0))
 	if err != nil {
 		return err
 	}
-	a, err := LoadSummary(c, ids[0])
+	b, err := resolveRuns(c, fs.Arg(1))
 	if err != nil {
 		return err
 	}
-	b, err := LoadSummary(c, ids[1])
-	if err != nil {
-		return err
-	}
-	cmp := Compare(a, b)
-	return c.Emit(cmp, func() {
-		u := c.UI
-		u.Header(fmt.Sprintf("Compare %s (A) → %s (B)", a.ID, b.ID))
-		var rows [][]string
-		for _, d := range cmp.Deltas {
-			v := d.Verdict
-			switch v {
-			case "better":
-				v = u.Green(v)
-			case "worse":
-				v = u.Red(v)
+	for _, x := range a {
+		for _, y := range b {
+			if x.ID == y.ID {
+				return fmt.Errorf("%w: run %s is on both sides", cli.ErrUsage, x.ID)
 			}
-			rows = append(rows, []string{d.Metric, strconvF(d.A, 1), strconvF(d.B, 1), fmt.Sprintf("%+.1f%%", d.DeltaPct), fmt.Sprintf("±%.1f%%", d.NoisePct), v})
 		}
-		u.Table([]string{"METRIC", "A", "B", "DELTA", "NOISE BAND", "VERDICT"}, rows)
-		for _, n := range cmp.Notes {
-			u.Info("%s", n)
+	}
+	cmp := Compare(fs.Arg(0), a, fs.Arg(1), b)
+	return c.Emit(cmp, func() { renderComparison(c, cmp) })
+}
+
+func renderComparison(c *cli.Ctx, cmp Comparison) {
+	u := c.UI
+	u.Header(fmt.Sprintf("Compare A: %s (%d run(s)) → B: %s (%d run(s))", cmp.A, len(cmp.RunsA), cmp.B, len(cmp.RunsB)))
+	var rows [][]string
+	for _, d := range cmp.Deltas {
+		delta, span, v := "-", "-", d.Verdict
+		if d.DeltaPct != nil {
+			delta = signed(d.DeltaPct)
 		}
-	})
+		if d.LowPct != nil {
+			span = signed(d.LowPct) + " to " + signed(d.HighPct)
+		}
+		switch v {
+		case verdictBetter:
+			v = u.Green(v)
+		case verdictWorse:
+			v = u.Red(v)
+		}
+		prec := 1
+		if strings.HasSuffix(d.Metric, "_ms") {
+			prec = 2
+		}
+		rows = append(rows, []string{d.Metric, strconvF(d.A, prec), strconvF(d.B, prec), delta, span, v})
+	}
+	u.Table([]string{"METRIC", "A", "B", "CHANGE", "95% RANGE", "VERDICT"}, rows)
+	u.Printf("\n  %s\n", u.Bold(cmp.Summary))
+	for _, n := range cmp.Notes {
+		u.Info("%s", n)
+	}
+	if slices.ContainsFunc(cmp.Deltas, func(d Delta) bool { return d.Verdict == verdictInfo }) {
+		u.Info("rows marked info rest on a few frames per run and swing a lot: they are shown, not judged")
+	}
 }
 
 func runExport(c *cli.Ctx, args []string) error {
@@ -464,7 +532,7 @@ func runImport(c *cli.Ctx, args []string) error {
 		return err
 	}
 	st, _ := os.Stat(src)
-	s.ID = newID(*label, time.Now())
+	s.ID = freshID(c, *label, time.Now())
 	s.Label, s.Source = *label, "import"
 	if st != nil {
 		s.Started = st.ModTime()
@@ -510,6 +578,9 @@ func renderSummary(c *cli.Ctx, s *Summary) {
 	if m.ClickSamples > 0 {
 		kv = append(kv, [2]string{"Click-to-photon", fmt.Sprintf("%.1f ms avg over %d clicks (software-visible part only)", m.ClickToPhoton, m.ClickSamples)})
 	}
+	if m.InputSamples > 0 {
+		kv = append(kv, [2]string{"Input latency", fmt.Sprintf("%.1f ms median over %d frames with input (software part only: no mouse, USB or monitor delay)", m.InputLatency, m.InputSamples)})
+	}
 	if t := s.Telemetry; t != nil {
 		kv = append(kv,
 			[2]string{"CPU util / eff. clock", na(t.CPUUtilAvg, "%") + " / " + na(t.CPUEffMHzAvg, " MHz") + " (derived: Frequency × %Performance)"},
@@ -525,6 +596,12 @@ func renderSummary(c *cli.Ctx, s *Summary) {
 		if strings.HasPrefix(p.Name, "Composed") && p.Pct > 20 {
 			u.Warn("%.0f%% of frames were composed by DWM (%s) — exclusive fullscreen / independent flip has lower latency", p.Pct, p.Name)
 		}
+	}
+	if a, b := m.Halves[0].AvgFPS, m.Halves[1].AvgFPS; a > 0 && b > 0 && math.Abs(b-a) > 0.05*a {
+		u.Info("the second half ran at %+.0f%% average FPS against the first: the route has two different parts, or clocks and temperatures drifted", 100*(b-a)/a)
+	}
+	if s.Env != nil && s.Env.HAGS == "on" && m.BoundKnown {
+		u.Info("HAGS is on: PresentMon then reads GPU busy times too high, so take the CPU/GPU split as a rough guide")
 	}
 	for _, n := range s.Notes {
 		u.Info("%s", n)
@@ -563,7 +640,7 @@ func Findings(c *cli.Ctx) ([]advice.Finding, error) {
 	ss, err := ListSummaries(c)
 	if err != nil || len(ss) == 0 {
 		fs = append(fs, advice.Finding{ID: "bench.baseline", Module: module, Title: "No baseline benchmark — measure before changing anything",
-			Severity: advice.Suggest, Class: advice.ClassProven, Fix: "cs2opt benchmark run --label baseline --runs 3"})
+			Severity: advice.Suggest, Class: advice.ClassProven, Fix: "cs2opt benchmark run --label baseline --runs 5"})
 		return fs, nil
 	}
 	m := ss[0].Metrics

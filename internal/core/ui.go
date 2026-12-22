@@ -37,7 +37,10 @@ type UI struct {
 	// Interactive is true when stdin is a console; confirmations are refused
 	// otherwise unless --yes was given.
 	Interactive bool
-	mu          sync.Mutex
+	// JSONDocs counts the documents EmitJSON wrote, so the framework can
+	// tell whether a command already produced its --json result.
+	JSONDocs int
+	mu       sync.Mutex
 }
 
 // NewUI builds a UI on the process's standard streams.
@@ -286,6 +289,7 @@ func (u *UI) Progress(label string, done, total int) {
 
 // EmitJSON writes v as indented JSON to stdout.
 func (u *UI) EmitJSON(v any) error {
+	u.JSONDocs++
 	enc := json.NewEncoder(u.Out)
 	enc.SetIndent("", "  ")
 	enc.SetEscapeHTML(false)

@@ -1,6 +1,6 @@
 // Package display analyses monitors ("ZOWIE Monitor"): active displays,
 // current mode, supported refresh rates, DPI scaling and the monitor model.
-// It is read-only: GPU scaling mode (NVIDIA Control Panel) and monitor OSD
+// It is read-only: GPU scaling mode (NVIDIA App) and monitor OSD
 // features (DyAc, Black eQualizer, picture modes) have no documented API.
 package display
 
@@ -184,7 +184,7 @@ func Analyze(d Display) Analysis {
 		a.Notes = append(a.Notes, "BenQ ZOWIE: DyAc/DyAc+/DyAc 2, Black eQualizer, Color Vibrance, AMA and picture modes are OSD (or S.Switch) settings — no documented Windows API can read or set them. Set them on the monitor; DyAc needs the monitor's max refresh (e.g. XL2546K: 240 Hz) and is incompatible with VRR.")
 	}
 	if a.Native.Width > 0 && d.Current.Width > 0 && d.Current.Width*a.Native.Height != a.Native.Width*d.Current.Height {
-		a.Notes = append(a.Notes, fmt.Sprintf("desktop runs %dx%d on a %dx%d panel (different aspect). In-game 4:3 stretch vs black bars depends on the GPU scaling mode (NVIDIA Control Panel › Adjust desktop size and position) or the monitor's OSD scaling — neither is controllable through a documented API.", d.Current.Width, d.Current.Height, a.Native.Width, a.Native.Height))
+		a.Notes = append(a.Notes, fmt.Sprintf("desktop runs %dx%d on a %dx%d panel (different aspect). In-game 4:3 stretch vs black bars depends on the GPU scaling mode (NVIDIA App › System › Displays, or AMD Software) or the monitor's OSD scaling — neither is controllable through a documented API.", d.Current.Width, d.Current.Height, a.Native.Width, a.Native.Height))
 	}
 	if a.MaxAnyHz > a.MaxAtCurrent && a.MaxAtCurrent > 0 {
 		a.Notes = append(a.Notes, fmt.Sprintf("%d Hz is available, but only at other resolutions", a.MaxAnyHz))
@@ -218,7 +218,7 @@ func Collect(c *cli.Ctx, ddc bool) (Report, error) {
 	}
 	Attach(ds, ids)
 	rep := Report{Notes: []string{
-		"GPU scaling mode (NVCP 'Perform scaling on: GPU/Display', aspect/full-screen) has no documented API — set it in the NVIDIA/AMD control panel.",
+		"GPU scaling (on the GPU or the display, aspect or full-screen) has no documented API: set it in the NVIDIA App (System › Displays) or AMD Software.",
 		"Monitor OSD features (overdrive, DyAc, picture mode) are only reachable via the OSD; DDC/CI is probed read-only (--ddc) and never written.",
 	}}
 	for _, d := range ds {

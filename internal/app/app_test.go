@@ -38,7 +38,7 @@ func TestWiring(t *testing.T) {
 		}
 	}
 	for _, p := range optProfiles {
-		for _, s := range p.Steps {
+		for _, s := range append(append([]Step{}, p.Steps...), p.CS2Steps...) {
 			cmd, _ := a.Resolve(s.Argv)
 			if cmd == nil {
 				t.Errorf("optimize %s step %v resolves to nothing", p.ID, s.Argv)
@@ -105,7 +105,8 @@ func TestMutatingCommandsArePreviewOnly(t *testing.T) {
 // never does without --apply.
 func TestMutatingFlagsWithoutApplyChangeNothing(t *testing.T) {
 	sandbox := t.TempDir()
-	for _, k := range []string{"TEMP", "TMP", "LOCALAPPDATA"} {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	for _, k := range []string{"TEMP", "TMP"} {
 		t.Setenv(k, sandbox)
 	}
 	canary := sandbox + `\canary.tmp`
@@ -143,6 +144,7 @@ func TestMutatingFlagsWithoutApplyChangeNothing(t *testing.T) {
 		{"cs2", "gsi", "install"},
 		{"pro", "apply", "low-latency"},
 		{"optimize", "--profile", "low-latency"},
+		{"optimize", "--profile", "low-latency", "--cs2-settings"},
 		{"rollback", "--all"},
 	}
 	a := Build()
@@ -199,5 +201,21 @@ func TestInteractiveMenuFlow(t *testing.T) {
 	tc2 := cli.NewTestCtx(t.TempDir(), "", false)
 	if code := a.Execute(tc2.Ctx, nil); code != cli.ExitOK || !strings.Contains(tc2.Stdout.String(), "Command groups") {
 		t.Fatalf("non-interactive menu: %d", code)
+	}
+}
+
+func TestScanTimings(t *testing.T) {
+	tc := cli.NewTestCtx(t.TempDir(), "", false)
+	if err := runScan(tc.Ctx, []string{"--module", "power"}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(tc.Stdout.String(), "Time per check") {
+		t.Error("times shown without --timings")
+	}
+	if err := runScan(tc.Ctx, []string{"--module", "power", "--timings"}); err != nil {
+		t.Fatal(err)
+	}
+	if out := tc.Stdout.String(); !strings.Contains(out, "Time per check") || !strings.Contains(out, "power: active plan") {
+		t.Errorf("no times in:\n%s", out)
 	}
 }

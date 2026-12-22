@@ -1,12 +1,15 @@
 
-Compare 20261218-123255-synthetic-before (A) → 20261218-123255-synthetic-after (B)
-──────────────────────────────────────────────────────────────────────────────────
-  METRIC            A      B      DELTA   NOISE BAND  VERDICT
-  ────────────────  ─────  ─────  ──────  ──────────  ───────
-  avg_fps           274.5  302.3  +10.1%  ±3.0%       better
-  p1_fps            211.8  248.9  +17.6%  ±3.0%       better
-  p0.1_fps          64.0   88.2   +37.7%  ±3.0%       better
-  low1_avg_fps      117.6  194.9  +65.7%  ±3.0%       better
-  frametime_std_ms  0.8    0.5    -43.2%  ±10.0%      better
-  spikes_per_min    68.0   20.0   -70.6%  ±10.0%      better
-[i] noise band = max(3%, half-to-half spread inside each capture). Repeat runs (--runs 3) and compare medians before trusting small gains.
+Compare A: before (5 run(s)) → B: after (5 run(s))
+──────────────────────────────────────────────────
+  METRIC            A      B      CHANGE  95% RANGE       VERDICT
+  ────────────────  ─────  ─────  ──────  ──────────────  ───────
+  avg_fps           359.8  374.4  +4.1%   +2.8% to +5.3%  better
+  p1_fps            193.7  199.4  +2.9%   -0.6% to +6.5%  unclear
+  input_latency_ms  7.10   7.10   0.0%    -0.3% to +0.2%  unclear
+  p0.1_fps          146.2  152.4  +4.3%   -               info
+  low1_avg_fps      163.7  170.1  +3.9%   -               info
+  frametime_std_ms  0.40   0.38   -3.6%   -               info
+  spikes_per_min    0.0    0.0    -       -               info
+
+  B is better: average FPS +4.1% (95% range +2.8% to +5.3%). Not proven: P1 (1% low) FPS +2.9% (95% range -0.6% to +6.5%).
+[i] rows marked info rest on a few frames per run and swing a lot: they are shown, not judged

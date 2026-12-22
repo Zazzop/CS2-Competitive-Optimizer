@@ -3,6 +3,7 @@ package cs2
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/Zazzop/cs2opt/internal/advice"
@@ -36,6 +37,11 @@ const (
 	srcValveS2  = "https://developer.valvesoftware.com/wiki/Command_line_options_(Source_2)"
 	srcAveYo    = "https://github.com/AveYo/Gaming/blob/main/CS2_launcher.bat"
 	srcResearch = "docs/OPTIMIZATION_RESEARCH.md#launch-options"
+	// src9Erza: Ryzen 7 7800X3D, RX 9070 XT, Windows 11 build 26200, 17-22 April 2026.
+	src9Erza = "https://github.com/9Erza/CS2-Optimization-Guide"
+
+	optNoReflex  = "-noreflex"
+	optNoAntiLag = "-noantilag"
 )
 
 // launchCatalog: conservative, evidence-first. Anything not listed is
@@ -56,24 +62,29 @@ var launchCatalog = []LaunchOpt{
 	{"-language", Neutral, advice.ClassNeutral, "UI language (preference)", srcValveS2},
 	{"+exec", Neutral, advice.ClassNeutral, "executes a config (e.g. +exec autoexec) — fine if you keep an autoexec", srcValveS2},
 	{"-vulkan", Neutral, advice.ClassExperimental, "Vulkan renderer instead of DX11; hardware/driver dependent — benchmark both before keeping it", srcValveS2},
-	{"-noreflex", Harmful, advice.ClassRegression, "disables NVIDIA Reflex (removes a documented latency reduction); only for troubleshooting", srcAveYo},
-	{"-noantilag", Harmful, advice.ClassRegression, "disables AMD Anti-Lag; only for troubleshooting", srcAveYo},
-	{"-allow_third_party_software", Harmful, advice.ClassRegression, "lets third-party software inject into CS2 (disables trusted mode); only needed for some capture/overlay tools and may affect Trust Factor", "https://help.steampowered.com/faqs/view/09A0-4879-4353-EF95"},
+	{optNoReflex, Neutral, advice.ClassExperimental, "turns NVIDIA Reflex off. Evidence is mixed: NVIDIA measured lower latency with Reflex, some players measured better 1% lows without it. Your choice: measure both. Without Reflex, the driver's Low Latency Mode matters", srcResearch},
+	{optNoAntiLag, Neutral, advice.ClassExperimental, "turns AMD Anti-Lag 2 off. One 2026 test: about 4% more average FPS, equal 1% lows; latency was not measured. Your choice: measure both", src9Erza},
+	{"-allow_third_party_software", Harmful, advice.ClassRegression, "lets third-party software inject into CS2 (disables trusted mode); only needed for some overlay tools, not for PresentMon; may lower your Trust Factor", "https://help.steampowered.com/faqs/view/09A0-4879-4353-EF95"},
 	{"-insecure", Harmful, advice.ClassRegression, "disables VAC: you cannot join secure (matchmaking/Premier) servers", srcValveS2},
-	{"-threads", Harmful, advice.ClassRegression, "overrides the engine's automatic thread count; wrong values reduce performance", srcResearch},
-	{"-high", Redundant, advice.ClassNeutral, "sets High process priority; no reproducible FPS gain in CS2 and can starve audio/input threads", srcResearch},
+	{"-threads", Redundant, advice.ClassNeutral, "no measured benefit in CS2; the engine sizes its own thread pools", srcResearch},
+	{"-high", Redundant, advice.ClassNeutral, "sets High process priority; +0.2% average FPS in one 2026 test, which is noise", src9Erza},
 	{"-novid", Redundant, advice.ClassNeutral, "CS2 has no intro video; harmless but does nothing", srcResearch},
-	{"-nojoy", Redundant, advice.ClassNeutral, "skips joystick init; no measurable effect", srcResearch},
-	{"-tickrate", Redundant, advice.ClassNeutral, "only affects servers you host locally; matchmaking/FACEIT use their own tick", srcResearch},
+	{"-nojoy", Redundant, advice.ClassNeutral, "no measurable effect in a 2026 test; CS2 already ships with the joystick off", src9Erza},
+	{"-tickrate", Redundant, advice.ClassNeutral, "no effect: CS2 runs at 64 tick with subtick, on your own servers too", srcValveS2},
 	{"+fps_max", Redundant, advice.ClassNeutral, "valid, but better kept in-game/autoexec; see 'cs2opt cs2 video analyze'", srcResearch},
-	{"+cl_updaterate", Deprecated, advice.ClassNeutral, "CS:GO networking cvar; CS2 subtick ignores it", srcResearch},
-	{"+cl_cmdrate", Deprecated, advice.ClassNeutral, "CS:GO networking cvar; CS2 subtick ignores it", srcResearch},
-	{"+cl_interp", Deprecated, advice.ClassNeutral, "CS:GO interpolation cvar; not used the same way in CS2", srcResearch},
-	{"+cl_interp_ratio", Deprecated, advice.ClassNeutral, "CS:GO interpolation cvar; not used the same way in CS2", srcResearch},
-	{"+rate", Redundant, advice.ClassNeutral, "CS2 default rate is already the maximum for most connections", srcResearch},
-	{"+mat_queue_mode", Deprecated, advice.ClassNeutral, "Source 1 material system; does not exist in CS2", srcResearch},
-	{"+cl_forcepreload", Deprecated, advice.ClassNeutral, "CS:GO only", srcResearch},
-	{"+r_dynamic", Deprecated, advice.ClassNeutral, "CS:GO only", srcResearch},
+	{"+cl_updaterate", Deprecated, advice.ClassNeutral, "CS:GO networking cvar; does not exist in CS2", srcConvars},
+	{"+cl_cmdrate", Deprecated, advice.ClassNeutral, "CS:GO networking cvar; does not exist in CS2", srcConvars},
+	{"+cl_interp", Deprecated, advice.ClassNeutral, "only prints the current value in CS2; it cannot be set", srcConvars},
+	{"+cl_interp_ratio", Deprecated, advice.ClassNeutral, "controlled by cl_net_buffer_ticks in CS2; Valve says not to change it directly", srcConvars},
+	{"+rate", Redundant, advice.ClassNeutral, "CS2 already defaults to 786432, the value most guides tell you to set", srcResearch},
+	{"+mat_queue_mode", Deprecated, advice.ClassNeutral, "Source 1 material system; does not exist in CS2", srcConvars},
+	{"+cl_forcepreload", Deprecated, advice.ClassNeutral, "does not exist in CS2", srcConvars},
+	{"+r_dynamic", Deprecated, advice.ClassNeutral, "does not exist in CS2", srcConvars},
+	{"+mat_disable_fancy_blending", Deprecated, advice.ClassNeutral, "does not exist in CS2", srcConvars},
+	{"+r_drawparticles", Redundant, advice.ClassNeutral, "cheat-protected: no effect on official servers", srcConvars},
+	{"+violence_hblood", Redundant, advice.ClassNeutral, "hides blood; no measurable FPS effect in a 2026 test", src9Erza},
+	{"+thread_pool_option", Redundant, advice.ClassNeutral, "no measurable effect in a 2026 test", src9Erza},
+	{"-mainthreadpriority", Redundant, advice.ClassNeutral, "no measurable effect in a 2026 test", src9Erza},
 	{"-d3d9ex", Deprecated, advice.ClassNeutral, "DirectX 9 option; CS2 is DX11/Vulkan", srcResearch},
 	{"-nod3d9ex", Deprecated, advice.ClassNeutral, "DirectX 9 option; CS2 is DX11/Vulkan", srcResearch},
 	{"-nod3d9ex1", Deprecated, advice.ClassNeutral, "DirectX 9 option; CS2 is DX11/Vulkan", srcResearch},
@@ -226,6 +237,44 @@ func readLaunchOptions(path string) (string, *vdf.Node, error) {
 		return "", nil, fmt.Errorf("localconfig.vdf: %w", err)
 	}
 	return appsNode(root).String("730", "LaunchOptions"), root, nil
+}
+
+// lowLatencyOffOption returns the launch option that turns the vendor's
+// low-latency feature off ("" = none). r_low_latency then has no effect, so
+// cs2opt neither recommends nor writes it.
+func lowLatencyOffOption(c *cli.Ctx, launchOptions string) string {
+	vendor := ""
+	if GPUVendorFunc != nil {
+		vendor, _ = GPUVendorFunc(c)
+	}
+	for _, t := range SplitLaunch(launchOptions) {
+		switch {
+		case strings.EqualFold(t.Name, optNoReflex) && vendor != "AMD":
+			return optNoReflex
+		case strings.EqualFold(t.Name, optNoAntiLag) && vendor != "NVIDIA":
+			return optNoAntiLag
+		}
+	}
+	return ""
+}
+
+// lowLatencyOffFor is lowLatencyOffOption for the Steam account that owns a
+// cs2_video.txt (userdata\<id>\730\local\cfg -> userdata\<id>\config).
+func lowLatencyOffFor(c *cli.Ctx, videoPath string) string {
+	user := filepath.Dir(filepath.Dir(filepath.Dir(filepath.Dir(videoPath))))
+	raw, _, err := readLaunchOptions(filepath.Join(user, "config", "localconfig.vdf"))
+	if err != nil {
+		return ""
+	}
+	return lowLatencyOffOption(c, raw)
+}
+
+// lowLatencyOffNote explains what is left to do when the option is set.
+func lowLatencyOffNote(opt string) string {
+	if opt == optNoAntiLag {
+		return optNoAntiLag + " is set: Anti-Lag 2 is off by your choice, so cs2opt leaves that setting alone. Compare both with 'cs2opt benchmark'."
+	}
+	return optNoReflex + " is set: Reflex is off by your choice, so cs2opt leaves that setting alone. The driver's Low Latency Mode matters now: set it to On or Ultra for cs2.exe in the NVIDIA App (with Reflex on, the driver ignores it). We found no published CS2 latency test of this combination: compare both with 'cs2opt benchmark'."
 }
 
 func appsNode(root *vdf.Node) *vdf.Node {
@@ -405,6 +454,10 @@ func checkLaunch(c *cli.Ctx) ([]advice.Finding, error) {
 				Severity: advice.Info, Class: advice.ClassNeutral, Current: o.Token.String(), Expected: "removed", Detail: o.Why,
 				Fix: "cs2opt cs2 launch set --clean --apply"})
 		}
+	}
+	if opt := lowLatencyOffOption(c, raw); opt != "" {
+		out = append(out, advice.Finding{ID: "launch-" + strings.Trim(opt, "-"), Title: "Low-latency mode turned off with " + opt + " (your choice)",
+			Severity: advice.Info, Class: advice.ClassExperimental, Current: opt, Detail: lowLatencyOffNote(opt)})
 	}
 	return out, nil
 }

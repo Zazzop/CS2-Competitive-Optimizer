@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/Zazzop/cs2opt/internal/cli"
+	"github.com/Zazzop/cs2opt/internal/core"
 	"github.com/Zazzop/cs2opt/internal/journal"
 )
 
@@ -27,7 +28,7 @@ var appxCatalog = []AppxEntry{
 	{Name: "Microsoft.BingNews", Profile: "safe", StoreID: "9WZDNCRFHVFW"},
 	{Name: "Microsoft.BingWeather", Profile: "safe", StoreID: "9WZDNCRFJ3Q2"},
 	{Name: "Microsoft.BingSearch", Profile: "safe", StoreID: "9NZBF4GT040C"},
-	{Name: "Microsoft.GetHelp", Profile: "safe", StoreID: "9PKDZBMV1H3T"},
+	{Name: "Microsoft.GetHelp", Profile: "moderate", StoreID: "9PKDZBMV1H3T", Note: "Windows 11 opens its troubleshooters in this app"},
 	{Name: "Microsoft.WindowsFeedbackHub", Profile: "safe", StoreID: "9NBLGGH4R32N"},
 	{Name: "Microsoft.ZuneVideo", Profile: "safe", StoreID: "9WZDNCRFJ3P2", Note: "Movies & TV"},
 	{Name: "Clipchamp.Clipchamp", Profile: "safe", StoreID: "9P1J8S7CCWWT"},
@@ -44,13 +45,13 @@ var appxCatalog = []AppxEntry{
 	{Name: "Microsoft.Todos", Profile: "moderate", StoreID: "9NBLGGH5R558"},
 	{Name: "Microsoft.PowerAutomateDesktop", Profile: "moderate", StoreID: "9NFTCH6J7FHV"},
 	{Name: "MSTeams", Profile: "moderate", StoreID: "XP8BT8DW290MPQ", Note: "new Teams"},
-	{Name: "Microsoft.OutlookForWindows", Profile: "moderate", StoreID: "9NRX63209R7B"},
+	{Name: "Microsoft.OutlookForWindows", Profile: "advanced", StoreID: "9NRX63209R7B", Note: "your mail app, if you use it"},
 	{Name: "Microsoft.YourPhone", Profile: "moderate", StoreID: "9NMPJ99VJBWV", Note: "Phone Link"},
 	{Name: "Microsoft.ZuneMusic", Profile: "moderate", StoreID: "9WZDNCRFJ3PT", Note: "Media Player"},
-	{Name: "Microsoft.WindowsSoundRecorder", Profile: "moderate", StoreID: "9WZDNCRFHWKN"},
-	{Name: "Microsoft.WindowsAlarms", Profile: "moderate", StoreID: "9WZDNCRFJ3PR", Note: "Clock"},
+	{Name: "Microsoft.WindowsSoundRecorder", Profile: "advanced", StoreID: "9WZDNCRFHWKN", Note: "may hold your recordings"},
+	{Name: "Microsoft.WindowsAlarms", Profile: "moderate", StoreID: "9WZDNCRFJ3PR", Note: "Clock, with your alarms"},
 	{Name: "MicrosoftCorporationII.QuickAssist", Profile: "moderate", StoreID: "9P7BP5VNWKX5"},
-	{Name: "Microsoft.MicrosoftStickyNotes", Profile: "moderate", StoreID: "9NBLGGH4QGHW"},
+	{Name: "Microsoft.MicrosoftStickyNotes", Profile: "advanced", StoreID: "9NBLGGH4QGHW", Note: "holds your notes; without sync they are lost"},
 	{Name: "Microsoft.MicrosoftSolitaireCollection", Profile: "advanced", StoreID: "9WZDNCRFHWD2", Note: "Store ID UNVERIFIED in some regions"},
 	{Name: "Microsoft.Getstarted", Profile: "advanced", Note: "Tips — no Store listing found"},
 	{Name: "Microsoft.WindowsCamera", Profile: "advanced", StoreID: "9WZDNCRFJBBG"},
@@ -189,15 +190,23 @@ func (appxHandler) Validate(e *journal.Entry) error {
 }
 
 func (appxHandler) Revert(ctx context.Context, env journal.Env, e *journal.Entry) error {
-	if failedApply(e) {
-		return nil
-	}
 	var s appxState
 	if err := json.Unmarshal(e.Before, &s); err != nil {
 		return err
 	}
+	if failedApply(e) {
+		// A removal that was cut off (Ctrl+C, time limit) may still be finished
+		// by Windows: only an app that is still there needs nothing.
+		out, err := ps(ctx, env.Run, "Get-AppxPackage -Name '"+s.Name+"' | Select-Object -ExpandProperty PackageFullName")
+		if err != nil {
+			return fmt.Errorf("cannot tell whether %s is still installed: %w", s.Name, err)
+		}
+		if strings.TrimSpace(string(out)) != "" {
+			return nil
+		}
+	}
 	if s.Retired {
-		return fmt.Errorf("%s was discontinued by Microsoft — it cannot be reinstalled", s.Name)
+		return journal.CannotUndo("%s was discontinued by Microsoft — it cannot be reinstalled", s.Name)
 	}
 	// 1. Still staged (provisioned or installed for another user): re-register offline.
 	if s.Family != "" {
@@ -207,7 +216,7 @@ func (appxHandler) Revert(ctx context.Context, env journal.Env, e *journal.Entry
 	}
 	// 2. Microsoft Store via winget.
 	if s.StoreID != "" {
-		_, err := env.Run.Run(ctx, "winget.exe", "install", "--id", s.StoreID, "--source", "msstore",
+		_, err := env.Run.Run(core.WithTimeout(ctx, core.TimeoutSearch), "winget.exe", "install", "--id", s.StoreID, "--source", "msstore",
 			"--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity")
 		if err == nil {
 			return nil

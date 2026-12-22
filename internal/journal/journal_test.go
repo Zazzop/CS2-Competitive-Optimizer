@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Zazzop/cs2opt/internal/core"
 )
@@ -260,7 +261,8 @@ func TestUntrustedRootIsQuarantined(t *testing.T) {
 	planted := filepath.Join(dir, "20990101-000000-aaaaaa.json")
 	_ = os.WriteFile(planted, []byte(`{"id":"20990101-000000-aaaaaa","entries":[]}`), 0o644)
 	old := OwnerTrusted
-	OwnerTrusted = func(string) (bool, error) { return false, nil }
+	// A planted folder can also deny reading its owner.
+	OwnerTrusted = func(string) (bool, error) { return false, errors.New("access denied") }
 	defer func() { OwnerTrusted = old; Quarantined = "" }()
 	st, err := Open(dir, Env{}, true)
 	if err != nil {
@@ -288,5 +290,93 @@ func TestOwnerTrustedRealTempDirIsNotAdmin(t *testing.T) {
 	}
 	if ok {
 		t.Fatal("user-created dir reported as admin-owned")
+	}
+}
+
+type cannotUndo struct{}
+
+func (cannotUndo) Validate(*Entry) error { return nil }
+func (cannotUndo) Revert(context.Context, Env, *Entry) error {
+	return CannotUndo("gone for good: %d", 7)
+}
+
+func TestIrreversibleEntryIsReportedOnceAndNotRetried(t *testing.T) {
+	Register("test-cannot-undo", cannotUndo{})
+	st, reg := newStore(t)
+	ctx := context.Background()
+	ss := st.Begin("mixed")
+	if _, err := SetRegistry(ctx, ss, reg, "HKCU", testPath, "V", core.Dword(1)); err != nil {
+		t.Fatal(err)
+	}
+	if err := ss.Do(ctx, "test-cannot-undo", "x", 1, 2, func() error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := st.Load(ss.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := loaded.Rollback(ctx)
+	if len(res) != 2 || res[0].OK || !res[0].NotReversible || res[0].Error != "gone for good: 7" || !res[1].OK {
+		t.Fatalf("results = %+v", res)
+	}
+	again, _ := st.Load(ss.ID)
+	if again.Pending() != 0 || again.Entries[1].State != NotReversible || again.Entries[1].Error == "" {
+		t.Fatalf("entry = %+v, pending %d", again.Entries[1], again.Pending())
+	}
+	if r := again.Rollback(ctx); len(r) != 0 {
+		t.Fatalf("second rollback retried %+v", r)
+	}
+}
+
+type ctxHandler struct{ err *error }
+
+func (ctxHandler) Validate(*Entry) error { return nil }
+func (h ctxHandler) Revert(ctx context.Context, _ Env, _ *Entry) error {
+	*h.err = ctx.Err()
+	return ctx.Err()
+}
+
+func TestCtrlCDuringApplyStillReverts(t *testing.T) {
+	var seen error
+	Register("test-ctx", ctxHandler{&seen})
+	st, _ := newStore(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	ss := st.Begin("interrupted")
+	err := ss.Do(ctx, "test-ctx", "x", 1, 2, func() error { cancel(); return ctx.Err() })
+	if !errors.Is(err, context.Canceled) || seen != nil || ss.Entries[0].State != Reverted {
+		t.Fatalf("err=%v revert ctx err=%v state=%s", err, seen, ss.Entries[0].State)
+	}
+}
+
+// Session ids of the same second differ only in random digits. --all and
+// --last must still go back in the real order, or the oldest value is lost.
+func TestSessionsOfOneSecondKeepTheirOrder(t *testing.T) {
+	st, reg := newStore(t)
+	ctx := context.Background()
+	for i := uint32(1); i <= 8; i++ {
+		ss := st.Begin("test")
+		ss.ID = "20261222-120000-" + string("73519f0c"[i-1])
+		ss.path = filepath.Join(st.Dir, ss.ID+".json")
+		ss.Created = time.Date(2026, 12, 22, 12, 0, 0, int(i)*1e6, time.UTC)
+		if _, err := SetRegistry(ctx, ss, reg, "HKCU", testPath, "Value", core.Dword(i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(st.Dir, "20261222-110000-aaaaaa.json"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	all, err := st.Sessions()
+	if err != nil || len(all) != 8 || len(st.Unreadable) != 1 {
+		t.Fatalf("%d sessions, unreadable %v, %v", len(all), st.Unreadable, err)
+	}
+	for i, ss := range all {
+		ss.Rollback(ctx)
+		want := core.Dword(uint32(7 - i))
+		if i == 7 {
+			want = core.Absent()
+		}
+		if v, _ := reg.Get("HKCU", testPath, "Value"); !v.Equal(want) {
+			t.Fatalf("after %d rollbacks: %v, want %v", i+1, v, want)
+		}
 	}
 }

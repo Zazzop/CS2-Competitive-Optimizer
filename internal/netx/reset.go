@@ -53,13 +53,13 @@ func (resetHandler) Revert(_ context.Context, _ journal.Env, e *journal.Entry) e
 	}
 	switch b.Action {
 	case "winsock":
-		return fmt.Errorf("a Winsock reset cannot be undone automatically: reinstall the VPN/security software whose network components (LSPs) stopped working")
+		return journal.CannotUndo("a Winsock reset cannot be undone automatically: reinstall the VPN/security software whose network components (LSPs) stopped working")
 	case "ip":
 		msg := "a TCP/IP reset cannot be undone automatically: re-enter static IP/DNS settings manually"
 		if b.Backup != "" {
 			msg += " using the backup in " + b.Backup
 		}
-		return fmt.Errorf("%s", msg)
+		return journal.CannotUndo("%s", msg)
 	}
 	return nil
 }
@@ -117,22 +117,22 @@ func runReset(c *cli.Ctx, args []string) error {
 		guid := a.GUID
 		steps = append(steps, resetStep{ResetAction: ResetAction{Action: "dhcp", GUID: guid}, Title: "DHCP lease of " + a.Name, Drops: true, Run: func() error {
 			// ipconfig takes the adapter alias; it is passed as an argument, not parsed.
-			if _, err := c.Run.Run(c, "ipconfig.exe", "/release", a.Name); err != nil {
+			if _, err := c.Run.Run(core.WithTimeout(c, core.TimeoutChange), "ipconfig.exe", "/release", a.Name); err != nil {
 				return err
 			}
-			_, err := c.Run.Run(c, "ipconfig.exe", "/renew", a.Name)
+			_, err := c.Run.Run(core.WithTimeout(c, core.TimeoutChange), "ipconfig.exe", "/renew", a.Name)
 			return err
 		}})
 	}
 	if *restart {
 		steps = append(steps, resetStep{ResetAction: ResetAction{Action: "adapter", GUID: a.GUID}, Title: "adapter " + a.Name, Drops: true, Run: func() error {
-			_, err := core.PowerShell(c, c.Run, "$a = @(Get-NetAdapter | Where-Object { $_.InterfaceGuid -eq "+psQuote(a.GUID)+" }); if ($a.Count -ne 1) { throw 'adapter not found' }; Restart-NetAdapter -Name $a[0].Name -Confirm:$false")
+			_, err := core.PowerShell(core.WithTimeout(c, core.TimeoutChange), c.Run, "$a = @(Get-NetAdapter | Where-Object { $_.InterfaceGuid -eq "+psQuote(a.GUID)+" }); if ($a.Count -ne 1) { throw 'adapter not found' }; Restart-NetAdapter -Name $a[0].Name -Confirm:$false")
 			return err
 		}})
 	}
 	if *winsock {
 		steps = append(steps, resetStep{ResetAction: ResetAction{Action: "winsock"}, Title: "Winsock catalog", Reboot: true, Drops: true, Run: func() error {
-			_, err := c.Run.Run(c, "netsh.exe", "winsock", "reset")
+			_, err := c.Run.Run(core.WithTimeout(c, core.TimeoutChange), "netsh.exe", "winsock", "reset")
 			return err
 		}})
 	}
@@ -185,10 +185,10 @@ func runReset(c *cli.Ctx, args []string) error {
 			c.UI.Info("IP configuration backed up to %s", backup)
 			s.Backup = backup
 			s.Run = func() error {
-				if _, err := c.Run.Run(c, "netsh.exe", "int", "ip", "reset"); err != nil {
+				if _, err := c.Run.Run(core.WithTimeout(c, core.TimeoutChange), "netsh.exe", "int", "ip", "reset"); err != nil {
 					return err
 				}
-				_, err := c.Run.Run(c, "netsh.exe", "int", "ipv6", "reset")
+				_, err := c.Run.Run(core.WithTimeout(c, core.TimeoutChange), "netsh.exe", "int", "ipv6", "reset")
 				return err
 			}
 		}

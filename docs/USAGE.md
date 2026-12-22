@@ -16,15 +16,16 @@ cs2opt recommend
 
 # 2. Measure a baseline (admin terminal, CS2 running on a practice map)
 cs2opt tools fetch presentmon
-cs2opt benchmark run --runs 3 --duration 60 --label baseline
+cs2opt benchmark run --runs 5 --duration 60 --label before
 
 # 3. Preview, then apply ONE change set
 cs2opt optimize --profile competitive            # preview of every step
 cs2opt optimize --profile competitive --apply    # restore point + confirm once
+# CS2's own launch options and video settings are only touched with --cs2-settings
 
 # 4. Measure again and compare
-cs2opt benchmark run --runs 3 --duration 60 --label competitive
-cs2opt benchmark compare <baseline-id> <competitive-id>
+cs2opt benchmark run --runs 5 --duration 60 --label after
+cs2opt benchmark compare before after
 
 # 5. Not better? Undo it
 cs2opt rollback --last --apply
@@ -58,7 +59,7 @@ cs2opt pro apply low-latency --res 1024x768 --aspect 4:3 --apply   # CS2 closed
 cs2opt pro apply stable-frametime --fps-cap 300 --apply
 cs2opt pro new myprofile --from balanced           # custom profile (edit the JSON it prints)
 cs2opt cs2 autoexec --telemetry --apply             # HUD frametime/ping/loss telemetry
-cs2opt cs2 integrity                                # corrupt/foreign/read-only config files
+cs2opt cs2 integrity                                # corrupt/foreign/read-only files, obsolete commands
 cs2opt cs2 gsi install --apply                      # official Game State Integration
 cs2opt cs2 gsi monitor                              # live match/round/bomb/player events
 ```
@@ -66,12 +67,13 @@ cs2opt cs2 gsi monitor                              # live match/round/bomb/play
 ### Benchmark
 
 ```powershell
-cs2opt benchmark run --duration 120 --label test
+cs2opt benchmark run --runs 5 --label before  # waits for Enter between runs
+cs2opt benchmark run --runs 5 --gap 20 --label after   # or waits 20 seconds
 cs2opt benchmark start --label deathmatch     # manual session …
 cs2opt benchmark stop                         # … analysed on stop
 cs2opt benchmark list
 cs2opt benchmark show <id>
-cs2opt benchmark compare <a> <b>
+cs2opt benchmark compare before after         # labels, group ids or single run ids
 cs2opt benchmark export <id> --to D:\bench
 cs2opt benchmark import capture.csv          # analyse an existing PresentMon CSV
 ```
@@ -87,7 +89,7 @@ cs2opt gpu undervolt --guide                # manual MSI Afterburner V/F curve w
 cs2opt gpu vf --duration 120s
 cs2opt gpu shadercache                      # sizes; --clear only for troubleshooting
 cs2opt power show
-cs2opt power set --plan high --apply        # opt-in; measure before/after
+cs2opt power set --plan high --apply        # opt-in; no measured CS2 gain on desktops
 ```
 
 ### Network
@@ -131,9 +133,17 @@ cs2opt system usb
 cs2opt system mousetest --seconds 10
 ```
 
+Notes:
+
+- `windows tweaks apply` no longer offers `power-throttling-off`, `mmcss-system-responsiveness-10` and `global-timer-resolution-requests`. If an older version set them, `rollback` still works, and `windows tweaks defaults --placebo` puts the Windows defaults back.
+- `system tasks` leaves the two Compatibility Appraiser tasks on, because Windows Update uses them to offer the next Windows version. If one is off: `cs2opt system tasks --enable "<path>" --apply`.
+- `power set --plan high` and `ultimate` are refused on X3D CPUs with two core groups, which need the Balanced plan. `--force` overrides this.
+- Keyboard functions such as Snap Tap: since August 2024 Valve can kick players on its official servers for automated movement, and binds with more than one movement or attack action do not work ([report with Valve's text](https://gamingonlinux.com/2024/08/valve-bans-keyboard-automation-in-counter-strike-2-update)). Turn the function off before you join. cs2opt does not detect it.
+
 ### Reports and rollback
 
 ```powershell
+cs2opt scan --timings               # also shows how long each check took
 cs2opt health
 cs2opt report                       # JSON + Markdown into %LOCALAPPDATA%\CS2Optimizer\reports
 cs2opt scan --json > scan.json
@@ -144,6 +154,10 @@ cs2opt rollback --last --apply
 cs2opt rollback <session-id> --apply
 cs2opt rollback --all --apply
 ```
+
+## Time limits
+
+Every external program (PowerShell, nvidia-smi, DISM and so on) has a time limit, so a stuck Windows service cannot freeze cs2opt. Reading takes at most 60 seconds, or 3 minutes for large queries. Changes get 10 minutes, the Windows Update search 30 minutes and SFC/DISM 4 hours. When a limit is reached, the message names the program.
 
 ## Configuration
 
@@ -174,7 +188,7 @@ Every command is listed below. Run `cs2opt <command> --help` for its flags.
 | `cs2opt recommend` | Actionable, evidence-ranked recommendations with the command to apply each |  |
 | `cs2opt health` | System health check (Windows, drivers, thermals, services, disk) |  |
 | `cs2opt report` | Write a full JSON + Markdown report of hardware, CS2 and findings |  |
-| `cs2opt optimize` | Run a whole optimisation profile (competitive, low-latency, max-fps) | yes (preview unless `--apply`) |
+| `cs2opt optimize` | Run a whole optimisation profile (competitive, low-latency, max-fps). Windows only, unless `--cs2-settings` | yes (preview unless `--apply`) |
 | `cs2opt rollback` | Undo recorded changes: a session id, `--last`, or `--all` | yes (preview unless `--apply`) |
 | `cs2opt rollback list` | List rollback sessions and their entries |  |
 | `cs2opt version` | Show version |  |
@@ -187,7 +201,7 @@ Every command is listed below. Run `cs2opt <command> --help` for its flags.
 | `cs2opt cs2 detect` | Find Steam, libraries, CS2 install, users and config files |  |
 | `cs2opt cs2 gsi install` | Write the official Game State Integration config (read-only telemetry) | yes (preview unless `--apply`) |
 | `cs2opt cs2 gsi monitor` | Listen for GSI snapshots and log match/round/bomb/player events |  |
-| `cs2opt cs2 integrity` | Check CS2 config files for corruption, foreign keys, read-only flags and conflicts |  |
+| `cs2opt cs2 integrity` | Check CS2 config files for corruption, foreign keys, read-only flags and commands CS2 no longer has |  |
 | `cs2opt cs2 launch analyze` | Classify current launch options: useful / deprecated / redundant / harmful |  |
 | `cs2opt cs2 launch catalog` | Show the launch-option evidence catalog |  |
 | `cs2opt cs2 launch set` | Write cleaned or custom launch options to Steam (Steam must be closed) | yes (preview unless `--apply`) |
@@ -207,7 +221,7 @@ Every command is listed below. Run `cs2opt <command> --help` for its flags.
 
 | Command | Description | Changes system |
 |---|---|---|
-| `cs2opt benchmark compare` | Compare two sessions with a noise threshold: benchmark compare <a> <b> |  |
+| `cs2opt benchmark compare` | Compare two sets of runs by label or id, with a 95% range: benchmark compare <before> <after> |  |
 | `cs2opt benchmark export` | Export a session: benchmark export <id> --to DIR (raw CSV + summary + telemetry) |  |
 | `cs2opt benchmark import` | Analyse an existing PresentMon CSV: benchmark import <file.csv> |  |
 | `cs2opt benchmark list` | List saved benchmark sessions |  |
@@ -238,7 +252,7 @@ Every command is listed below. Run `cs2opt <command> --help` for its flags.
 | `cs2opt gpu gamemode` | Windows Game Mode state; --enable/--disable | yes (preview unless `--apply`) |
 | `cs2opt gpu hags` | Hardware-accelerated GPU scheduling state; --enable/--disable (reboot) | yes (preview unless `--apply`) |
 | `cs2opt gpu hwaccel` | HAGS, Game Mode, windowed-games optimization, cs2.exe GPU preference, per-process GPU use | yes (preview unless `--apply`) |
-| `cs2opt gpu nvidia-profile` | Evidence-ranked NVIDIA Control Panel settings for CS2 (read-only guidance) |  |
+| `cs2opt gpu nvidia-profile` | Evidence-ranked NVIDIA App (or Control Panel) settings for CS2 (read-only guidance) |  |
 | `cs2opt gpu shadercache` | Shader cache sizes; --clear (troubleshooting, not a tweak) | yes (preview unless `--apply`) |
 | `cs2opt gpu telemetry` | Live GPU telemetry (nvidia-smi; PDH 3D utilisation for AMD/Intel) |  |
 | `cs2opt gpu undervolt` | Efficiency profiles (clock cap + power limit via nvidia-smi), stability monitor, Afterburner guide | yes (preview unless `--apply`) |

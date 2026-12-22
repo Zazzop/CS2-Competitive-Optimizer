@@ -7,8 +7,8 @@ A Windows command-line toolkit for **measuring and safely optimizing a PC for co
 The tool is built on three principles:
 
 - **Evidence-ranked.** Every optimization carries a class: A proven, B hardware-dependent, C negligible, D possible regression, E experimental. Each class is backed by sources in [OPTIMIZATION_RESEARCH.md](docs/OPTIMIZATION_RESEARCH.md). Popular placebo tweaks are detected and explained, not applied.
-- **Measured.** FPS numbers come only from real PresentMon captures of `cs2.exe`: Avg, P1, P0.1, 1% low average, frametime variance, spikes, CPU/GPU-bound share, frame-cap detection and PresentMode. Before/after comparison includes a noise threshold. Nothing is estimated or invented.
-- **Safe.** Every change command is a **preview** unless you add `--apply`, and it asks before changing anything. Each change is journaled *before* it happens, so `cs2opt rollback --last --apply` undoes it. The tool does not inject into the game or touch game files, anti-cheat, VBS/HVCI, Defender or Windows Update. It is VAC and FACEIT compatible by design ([SAFETY_AND_ROLLBACK.md](docs/SAFETY_AND_ROLLBACK.md)).
+- **Measured.** FPS numbers come only from real PresentMon captures of `cs2.exe`: Avg, P1, P0.1, 1% low average, frametime variance, spikes, CPU/GPU-bound share, frame-cap detection and PresentMode. Before/after comparison looks at how much whole runs differ and says plainly when there is no proven difference. Nothing is estimated or invented.
+- **Safe.** Every change command is a **preview** unless you add `--apply`, and it asks before changing anything. Each change is journaled *before* it happens, so `cs2opt rollback --last --apply` undoes it. The tool does not inject into the game or touch game files, anti-cheat, VBS/HVCI, Defender or Windows Update. It keeps to Windows settings and the user config files CS2 itself writes. Valve and FACEIT do not certify such tools, so this is a design rule, not a guarantee ([SAFETY_AND_ROLLBACK.md](docs/SAFETY_AND_ROLLBACK.md)).
 
 ```
 CS2 COMPETITIVE OPTIMIZER
@@ -48,13 +48,15 @@ The executable is not code-signed, so SmartScreen may warn on first run. Verify 
 cs2opt scan                                   # read-only analysis, no admin needed
 cs2opt recommend                              # what to change, most important first
 cs2opt tools fetch presentmon                 # explicit, SHA-256 pinned download
-cs2opt benchmark run --runs 3 --label baseline     # admin terminal, CS2 running
+cs2opt benchmark run --runs 5 --label before  # admin terminal, CS2 running
 cs2opt optimize --profile competitive         # preview of all steps
 cs2opt optimize --profile competitive --apply # restore point, then one confirmation
-cs2opt benchmark run --runs 3 --label after
-cs2opt benchmark compare <baseline> <after>
+cs2opt benchmark run --runs 5 --label after
+cs2opt benchmark compare before after         # better, worse, or no proven difference
 cs2opt rollback --last --apply                # if it is not better
 ```
+
+`optimize` changes Windows only. Your CS2 launch options and video settings stay as they are unless you add `--cs2-settings`, and it never switches the power plan.
 
 Running `cs2opt` with no arguments opens the interactive menu. `--json` and `--out file.csv|json` work on every command.
 
@@ -67,7 +69,7 @@ Running `cs2opt` with no arguments opens the interactive menu. `--json` and `--o
 | **GPU & performance** | Telemetry; driver check against the latest; shader cache; undervolt assistant (documented clock and power efficiency profiles plus a guided Afterburner V/F workflow); V/F monitoring; HAGS; Game Mode; windowed-game optimization; hybrid-GPU preference; NVIDIA profile guidance; power plans (opt-in) |
 | **Display** ("ZOWIE Monitor") | Refresh rate vs monitor maximum; supported modes; DPI scaling; monitor model; read-only DDC/CI probe; honest limits on GPU scaling and OSD |
 | **Network** | ICMP latency, jitter and loss to Valve SDR relays; server plotter; live latency graphs; native traceroute and pathping; Waveform-style bufferbloat test; DNS test and set; Cloudflare WARP comparison; server blocker (exact relay IPs only, never Steam login servers); NIC tuning; network reset |
-| **Windows** | 32-entry evidence-graded tweak catalog; placebo reset; debloat (per-user, protected list); cleanup; restore points; SFC/DISM; ghost devices; chipset drivers; Windows Update policies |
+| **Windows** | 29-entry evidence-graded tweak catalog; placebo reset; debloat (per-user, protected list); cleanup; restore points; SFC/DISM; ghost devices; chipset drivers; Windows Update policies; read-only checks of FACEIT prerequisites, Secure Boot certificates, boot clock options and Windows support dates |
 | **System control** | Startup apps; scheduled tasks; services (with a never-touch list); processes (CPU/GPU/RAM/IO, priority and affinity); USB topology and power; mouse report-rate test |
 | **Overview** | `scan`, `recommend`, `health`, `report` (JSON and Markdown), `optimize`, `rollback` |
 

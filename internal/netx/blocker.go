@@ -93,7 +93,7 @@ func applyFW(ctx context.Context, run core.Runner, r FWRule) error {
 	if err != nil {
 		return err
 	}
-	_, err = core.PowerShell(ctx, run, s)
+	_, err = core.PowerShell(core.WithTimeout(ctx, core.TimeoutChange), run, s)
 	return err
 }
 
@@ -143,6 +143,10 @@ func listRules(c *cli.Ctx) ([]existingRule, error) {
 	if err := core.PowerShellJSON(c, c.Run, psListRules, &out); err != nil {
 		return nil, fmt.Errorf("enumerate firewall rules: %w", err)
 	}
+	return validRules(out), nil
+}
+
+func validRules(out []existingRule) []existingRule {
 	var valid []existingRule
 	for _, r := range out {
 		r.Remote = splitList(r.Joined)
@@ -151,18 +155,26 @@ func listRules(c *cli.Ctx) ([]existingRule, error) {
 		}
 	}
 	sort.Slice(valid, func(i, j int) bool { return valid[i].Name < valid[j].Name })
-	return valid, nil
+	return valid
 }
+
+type fwProfile struct {
+	Name    string `json:"Name"`
+	Enabled bool   `json:"Enabled"`
+}
+
+const psProfiles = "Get-NetFirewallProfile | Select-Object Name,@{n='Enabled';e={[bool]$_.Enabled}}"
 
 // firewallProfilesOff returns profiles whose firewall is disabled.
 func firewallProfilesOff(c *cli.Ctx) []string {
-	var ps []struct {
-		Name    string `json:"Name"`
-		Enabled bool   `json:"Enabled"`
-	}
-	if err := core.PowerShellJSON(c, c.Run, "Get-NetFirewallProfile | Select-Object Name,@{n='Enabled';e={[bool]$_.Enabled}}", &ps); err != nil {
+	var ps []fwProfile
+	if err := core.PowerShellJSON(c, c.Run, psProfiles, &ps); err != nil {
 		return nil
 	}
+	return profilesOff(ps)
+}
+
+func profilesOff(ps []fwProfile) []string {
 	var off []string
 	for _, p := range ps {
 		if !p.Enabled {

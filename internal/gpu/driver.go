@@ -240,6 +240,34 @@ func LookupNVIDIA(c *cli.Ctx, gpuName string, laptop, win11 bool) (Product, Late
 	return p, d, err
 }
 
+// nvidiaFixed lists the first version of each driver branch with every fix of
+// NVIDIA's September 2026 security bulletin (5861, updated 2026-10-13):
+// https://github.com/NVIDIA/product-security/blob/main/2026/5861/5861.md
+// A branch covers everything up to the next one in this list.
+var nvidiaFixed = []struct{ branch, fixed string }{
+	{"615.00", "616.56"},
+	{"610.00", "610.88"},
+	{"580.00", "582.78"}, // Maxwell, Pascal and Volta stay on this branch
+}
+
+// NVIDIAPatched reports whether a driver has the fixes of that bulletin.
+func NVIDIAPatched(version string) bool {
+	for _, b := range nvidiaFixed {
+		if CompareVersions(version, b.branch) >= 0 {
+			// Between two branches (590 to 609) no fixed version is listed.
+			return CompareVersions(version, b.fixed) >= 0 && (b.branch != "580.00" || CompareVersions(version, "590.00") < 0)
+		}
+	}
+	return false
+}
+
+func olderDriverAdvice(installed string) string {
+	if !NVIDIAPatched(installed) {
+		return "A newer driver exists, and " + installed + " misses fixes from NVIDIA's September 2026 security bulletin (fixed in 616.56, 610.88 and 582.78): update."
+	}
+	return "A newer driver exists. It is no proven gain in CS2, and " + installed + " has the fixes of NVIDIA's September 2026 security bulletin: staying on a version that runs well for you is fine. If you update, compare with 'cs2opt benchmark'."
+}
+
 // DriverReport is the result of gpu driver.
 type DriverReport struct {
 	GPUs []DriverStatus `json:"gpus"`
@@ -254,8 +282,10 @@ type DriverStatus struct {
 	Latest    *LatestDriver `json:"latest,omitempty"`
 	Product   *Product      `json:"product,omitempty"`
 	Status    string        `json:"status"` // current, outdated, newer, unknown
-	Page      string        `json:"page"`
-	Error     string        `json:"error,omitempty"`
+	// Advice says in words what an older version means (NVIDIA only).
+	Advice string `json:"advice,omitempty"`
+	Page   string `json:"page"`
+	Error  string `json:"error,omitempty"`
 }
 
 func (r DriverReport) CSV() ([]string, [][]string) {
@@ -299,7 +329,7 @@ func CheckDrivers(c *cli.Ctx, in *hw.Info, online bool) DriverReport {
 			}
 			switch CompareVersions(st.Installed, d.Version) {
 			case -1:
-				st.Status = "outdated"
+				st.Status, st.Advice = "outdated", olderDriverAdvice(st.Installed)
 			case 0:
 				st.Status = "current"
 			default:
@@ -342,7 +372,9 @@ func runDriver(c *cli.Ctx, args []string) error {
 			st := g.Status
 			switch st {
 			case "outdated":
-				st = u.Yellow(st)
+				if st = "newer available"; !NVIDIAPatched(g.Installed) {
+					st = u.Yellow("update (security)")
+				}
 			case "current":
 				st = u.Green(st)
 			}
@@ -353,8 +385,11 @@ func runDriver(c *cli.Ctx, args []string) error {
 			if g.Error != "" {
 				u.Info("%s: %s", g.GPU, g.Error)
 			}
+			if g.Advice != "" {
+				u.Info("%s", g.Advice)
+			}
 			u.Info("%s: official page %s", g.GPU, g.Page)
 		}
-		u.Info("cs2opt never installs drivers. Use the official installer (NVIDIA: 'Custom → Clean install' if you had issues).")
+		u.Info("cs2opt never installs drivers. Use the official installer. NVIDIA: 'Custom › Clean installation' only if you have problems; it resets your driver settings and removes the retired NVIDIA Control Panel.")
 	})
 }

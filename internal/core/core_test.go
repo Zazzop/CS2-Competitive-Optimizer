@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf16"
 )
 
@@ -99,5 +100,20 @@ func TestFakeRegistrySubkeysValues(t *testing.T) {
 func TestEncodePSRoundTrip(t *testing.T) {
 	if decodePS(EncodePS("Get-Date; 'ç'")) != "Get-Date; 'ç'" {
 		t.Fatal("encode/decode mismatch")
+	}
+}
+
+func TestTimeoutOf(t *testing.T) {
+	bg := context.Background()
+	if d := TimeoutOf(bg, TimeoutDefault); d != time.Minute {
+		t.Errorf("default = %s", d)
+	}
+	ctx, cancel := context.WithCancel(WithTimeout(bg, TimeoutRepair))
+	defer cancel()
+	if d := TimeoutOf(context.WithoutCancel(ctx), TimeoutDefault); d != 4*time.Hour {
+		t.Errorf("limit lost in derived contexts: %s", d)
+	}
+	if d := TimeoutOf(WithTimeout(ctx, 0), TimeoutDefault); d != 0 {
+		t.Errorf("0 must mean no limit, got %s", d)
 	}
 }

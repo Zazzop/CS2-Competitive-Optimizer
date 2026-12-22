@@ -63,7 +63,7 @@ func (rpHandler) Revert(_ context.Context, _ journal.Env, e *journal.Entry) erro
 	if failedApply(e) {
 		return nil
 	}
-	return errors.New("restore points are not removed by rollback; delete them in System Properties > System Protection > Configure > Delete if needed")
+	return journal.CannotUndo("restore points are not removed by rollback; delete them in System Properties > System Protection > Configure > Delete if needed")
 }
 
 func restoreCommands() []*cli.Command {

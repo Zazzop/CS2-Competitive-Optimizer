@@ -1,6 +1,10 @@
 package bench
 
-import "golang.org/x/sys/windows"
+import (
+	"time"
+
+	"golang.org/x/sys/windows"
+)
 
 // isPerfLogUser reports membership in BUILTIN\Performance Log Users
 // (S-1-5-32-559) via the well-known SID — locale independent.
@@ -13,3 +17,7 @@ func isPerfLogUser() bool {
 	ok, err := windows.Token(0).IsMember(sid)
 	return err == nil && ok
 }
+
+// durationSinceBoot is the time since the last real start of Windows (a fast
+// startup or sleep does not reset it).
+func durationSinceBoot() time.Duration { return windows.DurationSinceBoot() }

@@ -49,6 +49,8 @@ type Ctx struct {
 
 	store   *journal.Store
 	session *journal.Session
+	// approved is the plan Gate let through for the running command.
+	approved *Plan
 }
 
 // Command is one CLI leaf command.
@@ -215,12 +217,30 @@ func (a *App) runCommand(c *Ctx, cmd *Command, rest []string) (code int) {
 			code = ExitError
 		}
 	}()
-	err := cmd.Run(c, rest)
+	err := run(c, cmd, rest)
 	if c.session != nil && c.session.Changed() {
 		c.UI.Info("changes recorded in rollback session %s — undo with: cs2opt rollback %s --apply",
 			c.session.ID, c.session.ID)
 	}
 	return ExitCode(c, cmd, err)
+}
+
+// run executes one command. With --json --apply a command that has no result
+// of its own reports the plan it applied, so stdout is never empty.
+func run(c *Ctx, cmd *Command, rest []string) error {
+	docs := c.UI.JSONDocs
+	c.approved = nil
+	err := cmd.Run(c, rest)
+	p := c.approved
+	c.approved = nil
+	if err != nil || p == nil || !c.Opts.JSON || c.UI.JSONDocs != docs {
+		return err
+	}
+	p.Applied = true
+	if c.session != nil && c.session.Changed() {
+		p.Session = c.session.ID
+	}
+	return c.UI.EmitJSON(p)
 }
 
 // RunPath runs another command by its argv (e.g. {"pro","apply","balanced"})
@@ -232,7 +252,7 @@ func (a *App) RunPath(c *Ctx, argv []string) error {
 		return fmt.Errorf("internal: no command for %q", strings.Join(argv, " "))
 	}
 	c.Log.Info("sub-command", "path", cmd.Path, "args", rest)
-	return cmd.Run(c, rest)
+	return run(c, cmd, rest)
 }
 
 // ExitCode maps an error to an exit code and prints it.
@@ -376,6 +396,7 @@ type Plan struct {
 	Title   string   `json:"title"`
 	Changes []Change `json:"changes"`
 	Applied bool     `json:"applied"`
+	Session string   `json:"rollbackSession,omitempty"`
 	Warning string   `json:"warning,omitempty"`
 	// PerUserProfile marks plans acting on the user profile beyond HKCU
 	// (Appx, %TEMP%, Startup folder). They are refused when the elevated
@@ -433,6 +454,7 @@ func (c *Ctx) Gate(p Plan) (*journal.Session, error) {
 	if !c.UI.Confirm(fmt.Sprintf("Apply %d change(s)? A rollback point is recorded first.", len(p.Changes)), c.Opts.Yes) {
 		return nil, ErrCancelled
 	}
+	c.approved = &p
 	return c.Session()
 }
 

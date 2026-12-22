@@ -218,6 +218,11 @@ func TestCheckDriversWithFakeHTTP(t *testing.T) {
 	if len(rep.GPUs) != 1 || rep.GPUs[0].Status != "outdated" || rep.GPUs[0].Installed != "621.47" || rep.GPUs[0].Latest.Version != "630.10" {
 		t.Fatalf("report = %+v", rep.GPUs)
 	}
+	// An older driver that has its security fixes is information, not advice.
+	fs, err := DriverFindings(tc.Ctx)
+	if err != nil || len(fs) != 1 || fs[0].Severity != "info" || !strings.Contains(fs[0].Detail, "no proven gain") {
+		t.Errorf("finding for a patched older driver = %+v %v", fs, err)
+	}
 	// Second check uses the on-disk XML cache (only the driver lookup is fetched).
 	urls = nil
 	CheckDrivers(tc.Ctx, in, true)
@@ -500,7 +505,7 @@ func TestReadWinGPUState(t *testing.T) {
 	for _, f := range fs {
 		ids[f.ID] = f.Severity
 	}
-	if ids["gpu.hybrid-pref"] != "ok" || ids["gpu.windowed-opt"] != "suggest" {
+	if ids["gpu.hybrid-pref"] != "ok" || ids["gpu.windowed-opt"] != "info" {
 		t.Errorf("findings = %v", ids)
 	}
 }
@@ -605,5 +610,21 @@ func TestTelemetryCommandCSV(t *testing.T) {
 	}
 	if !strings.Contains(string(b), "NVIDIA GeForce RTX 3070") || !strings.Contains(string(b), "sw_power_cap") {
 		t.Errorf("csv = %s", b)
+	}
+}
+
+// Fixed versions from NVIDIA bulletin 5861 (September 2026).
+func TestNVIDIAPatched(t *testing.T) {
+	for v, want := range map[string]bool{
+		"621.47": true, "617.42": true, "616.56": true, "616.55": false, "615.10": false,
+		"610.88": true, "612.00": true, "610.60": false, "596.86": false,
+		"582.78": true, "582.16": false, "566.36": false, "": false,
+	} {
+		if got := NVIDIAPatched(v); got != want {
+			t.Errorf("NVIDIAPatched(%q) = %v, want %v", v, got, want)
+		}
+	}
+	if a := olderDriverAdvice("566.36"); !strings.Contains(a, "security") || !strings.Contains(a, "update") {
+		t.Error(a)
 	}
 }

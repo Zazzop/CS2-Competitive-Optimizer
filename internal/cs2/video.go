@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -23,6 +24,9 @@ const (
 	ImpactPreference Impact = "preference"  // visibility/comfort, no reliable perf effect
 )
 
+// keyLowLatency is Reflex (NVIDIA) / Anti-Lag 2 (AMD).
+const keyLowLatency = "setting.r_low_latency"
+
 // VideoKey documents one cs2_video.txt key.
 type VideoKey struct {
 	Key    string       `json:"key"`
@@ -34,25 +38,30 @@ type VideoKey struct {
 }
 
 // videoKeys: key names from Valve's video_defaults_*.txt (SteamTracking) and
-// AveYo's CS2 launcher — never from Deadlock (r_citadel_*) configs.
+// AveYo's CS2 launcher, never from Deadlock (r_citadel_*) configs. Values are
+// those of CS2's own settings page (settings_video.xml, build 1.42.0.2).
+//
+// FPS costs are average FPS against the lowest value, from two tests at
+// 1280x960: 9Erza, April 2026 (7800X3D, RX 9070 XT) and ThourCS2, August 2025
+// (9800X3D, RTX 5070). They hold for those PCs only; 1% lows barely moved.
 var videoKeys = []VideoKey{
-	{"setting.mat_vsync", "V-Sync", ImpactLatency, advice.ClassProven, "0 off / 1 on", "V-Sync adds render-queue latency; keep off (or G-SYNC + driver V-Sync + Reflex)"},
-	{"setting.r_low_latency", "NVIDIA Reflex", ImpactLatency, advice.ClassProven, "0 off / 1 on / 2 on+boost", "Reflex reduces system latency when GPU-bound; boost keeps GPU clocks up (more power)"},
-	{"setting.fullscreen", "Exclusive fullscreen", ImpactLatency, advice.ClassProven, "1 exclusive / 0 windowed", "fullscreen bypasses the DWM compositor; verify PresentMode with a benchmark"},
-	{"setting.coop_fullscreen", "Fullscreen windowed", ImpactLatency, advice.ClassProven, "0 / 1", "borderless goes through DWM unless Independent Flip engages"},
-	{"setting.msaa_samples", "MSAA", ImpactFPS, advice.ClassHardware, "0/2/4/8", "moderate GPU cost; matters only when GPU-bound"},
-	{"setting.r_csgo_cmaa_enable", "CMAA2", ImpactFPS, advice.ClassNeutral, "0/1", "cheap post-process AA"},
-	{"setting.videocfg_shadow_quality", "Global shadow quality", ImpactFPS, advice.ClassHardware, "0 low … 3 very high", "CPU+GPU cost; higher shows more player shadows (visibility preference)"},
-	{"setting.videocfg_dynamic_shadows", "Dynamic shadows", ImpactPreference, advice.ClassNeutral, "0/1", "1 shows dynamic player shadows — widely considered competitively useful"},
-	{"setting.videocfg_texture_detail", "Model/texture detail", ImpactFPS, advice.ClassNeutral, "0–2", "mostly VRAM; little FPS impact unless VRAM-starved"},
-	{"setting.r_texturefilteringquality", "Texture filtering", ImpactPreference, advice.ClassNeutral, "0 bilinear … 5 AF16x", "negligible cost on modern GPUs"},
-	{"setting.shaderquality", "Shader detail", ImpactFPS, advice.ClassHardware, "0/1", "small–moderate GPU cost"},
-	{"setting.videocfg_particle_detail", "Particle detail", ImpactFPS, advice.ClassHardware, "0–3", "affects smoke/molotov rendering cost"},
-	{"setting.videocfg_ao_detail", "Ambient occlusion", ImpactFPS, advice.ClassHardware, "0–3", "moderate GPU cost, no competitive benefit"},
-	{"setting.videocfg_parallax_detail", "Parallax occlusion", ImpactFPS, advice.ClassNeutral, "0/1", "small cost"},
-	{"setting.videocfg_hdr_detail", "HDR", ImpactFPS, advice.ClassNeutral, "-1 quality / 3 performance", "small cost"},
-	{"setting.videocfg_fsr_detail", "FSR upscaling", ImpactPreference, advice.ClassNeutral, "0 off / 2–4", "lowers GPU load but blurs; pointless at low resolutions"},
-	{"setting.defaultres", "Resolution width", ImpactPreference, advice.ClassHardware, "px", "lower = more FPS only when GPU-bound; mostly preference"},
+	{"setting.mat_vsync", "V-Sync", ImpactLatency, advice.ClassProven, "0 off / 1 on", "V-Sync on its own adds latency. With G-SYNC, Valve and NVIDIA recommend V-Sync and Reflex together with it: smooth, slightly more latency than uncapped"},
+	{"setting.r_low_latency", "Reflex / Anti-Lag 2", ImpactLatency, advice.ClassProven, "0 off / 1 on / 2 on+boost (NVIDIA only)", "shortens the render queue, so it helps most when GPU-bound; boost keeps GPU clocks up (more power). Some players measure better 1% lows without it: measure both"},
+	{"setting.fullscreen", "Exclusive fullscreen", ImpactLatency, advice.ClassHardware, "1 exclusive / 0 windowed", "bypasses the desktop compositor. FPS is about the same as borderless (+0.9% in one test); check PresentMode with a benchmark"},
+	{"setting.coop_fullscreen", "Fullscreen windowed", ImpactLatency, advice.ClassHardware, "0 / 1", "fine when PresentMode says Independent Flip; Composed adds latency"},
+	{"setting.msaa_samples", "MSAA", ImpactFPS, advice.ClassHardware, "0/2/4/8", "2x costs 4-10%, 4x 6-12%, 8x 12-18% average FPS in two tests"},
+	{"setting.r_csgo_cmaa_enable", "CMAA2", ImpactFPS, advice.ClassNeutral, "0/1", "cheap anti-aliasing: about 1% average FPS in one test"},
+	{"setting.videocfg_shadow_quality", "Global shadow quality", ImpactFPS, advice.ClassHardware, "0 low … 3 very high", "Medium costs about 2%, High 5%, Very High 10-22% average FPS. Player shadows come from Dynamic Shadows, not from this setting"},
+	{"setting.videocfg_dynamic_shadows", "Dynamic shadows", ImpactPreference, advice.ClassNeutral, "0 sun only / 1 all", "All lets players cast shadows from every light; Valve warns that Sun Only can be a competitive disadvantage. Costs under 1%"},
+	{"setting.videocfg_texture_detail", "Model/texture detail", ImpactFPS, advice.ClassHardware, "0–2", "Medium costs about 3%, High 5-9% average FPS; also uses more VRAM"},
+	{"setting.r_texturefilteringquality", "Texture filtering", ImpactPreference, advice.ClassNeutral, "0 bilinear … 5 AF16x", "AF16x costs about 1%; avoid Trilinear, it had 6.5% worse 1% lows in one test"},
+	{"setting.shaderquality", "Shader detail", ImpactFPS, advice.ClassHardware, "0/1", "High costs about 1.5%"},
+	{"setting.videocfg_particle_detail", "Particle detail", ImpactFPS, advice.ClassHardware, "0–3", "Medium and High cost about 4%, Very High about 10%; High and Very High also had worse 0.1% lows"},
+	{"setting.videocfg_ao_detail", "Ambient occlusion", ImpactFPS, advice.ClassHardware, "0 off / 2 medium / 3 high", "about 1%, no competitive benefit"},
+	{"setting.videocfg_parallax_detail", "Parallax occlusion", ImpactFPS, advice.ClassNeutral, "0/1", "no CS2 measurement found"},
+	{"setting.videocfg_hdr_detail", "HDR", ImpactFPS, advice.ClassNeutral, "-1 quality / 3 performance", "Quality costs about 1%"},
+	{"setting.videocfg_fsr_detail", "FSR upscaling", ImpactPreference, advice.ClassNeutral, "0 off / 1 ultra quality / 2 quality / 3 balanced / 4 performance", "lowers GPU load but blurs; can only help when the GPU is the limit"},
+	{"setting.defaultres", "Resolution width", ImpactPreference, advice.ClassHardware, "px", "lower raises average FPS; in one test 1280x960 gave 22% more than 1080p but only 5% better 1% lows"},
 	{"setting.defaultresheight", "Resolution height", ImpactPreference, advice.ClassHardware, "px", ""},
 	{"setting.aspectratiomode", "Aspect ratio", ImpactPreference, advice.ClassNeutral, "0 4:3 / 1 16:9 / 2 16:10", "preference"},
 	{"setting.refreshrate_numerator", "Refresh rate", ImpactLatency, advice.ClassProven, "Hz", "must equal the monitor's maximum"},
@@ -198,7 +207,7 @@ func (a videoAnalysis) CSV() ([]string, [][]string) {
 func videoCommands() []*cli.Command {
 	return []*cli.Command{
 		{Path: "cs2 video analyze", Summary: "Compare cs2_video.txt with a competitive profile (performance vs preference)", Run: runVideoAnalyze},
-		{Path: "cs2 integrity", Summary: "Check CS2 config files for corruption, foreign keys, read-only flags and conflicts", Run: runIntegrity},
+		{Path: "cs2 integrity", Summary: "Check CS2 config files for corruption, foreign keys, read-only flags and commands CS2 no longer has", Run: runIntegrity},
 	}
 }
 
@@ -239,6 +248,7 @@ func analyzeVideo(c *cli.Ctx, path, profile string, includePref bool) (videoAnal
 	if err != nil {
 		return videoAnalysis{}, err
 	}
+	p = forGPU(c, p)
 	v, err := LoadVideo(path)
 	if err != nil {
 		return videoAnalysis{}, err
@@ -247,6 +257,10 @@ func analyzeVideo(c *cli.Ctx, path, profile string, includePref bool) (videoAnal
 	if st, err := os.Stat(path); err == nil && st.Mode().Perm()&0o200 == 0 {
 		a.ReadOnly = true
 		a.Notes = append(a.Notes, "cs2_video.txt is read-only: CS2 cannot save settings changes (some guides recommend this; it breaks in-game changes)")
+	}
+	if opt := lowLatencyOffFor(c, path); opt != "" {
+		a.Diffs = slices.DeleteFunc(a.Diffs, func(d VideoDiff) bool { return d.Key == keyLowLatency })
+		a.Notes = append(a.Notes, lowLatencyOffNote(opt))
 	}
 	if mr := refreshAt(c, v.Get("setting.defaultres"), v.Get("setting.defaultresheight")); mr > 0 {
 		a.MaxRefresh = mr
@@ -357,17 +371,7 @@ func CheckIntegrity(cfgDir, gameCfgDir string) []IntegrityIssue {
 		}
 	}
 	if gameCfgDir != "" {
-		if b, err := os.ReadFile(filepath.Join(gameCfgDir, "autoexec.cfg")); err == nil {
-			for i, line := range strings.Split(string(b), "\n") {
-				f := strings.Fields(strings.TrimSpace(line))
-				if len(f) == 0 || strings.HasPrefix(f[0], "//") {
-					continue
-				}
-				if e, ok := catalogEntry("+" + f[0]); ok && e.Verdict == Deprecated {
-					add("autoexec.cfg", advice.Info, fmt.Sprintf("line %d: %s is a CS:GO-era command (%s)", i+1, f[0], e.Why), "remove the line")
-				}
-			}
-		}
+		out = append(out, checkConfigFile(gameCfgDir, "autoexec.cfg", 0, map[string]bool{})...)
 	}
 	return out
 }

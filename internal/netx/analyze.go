@@ -41,10 +41,26 @@ func collect(c *cli.Ctx, probes bool) Analysis {
 	} else {
 		an.Route = &rt
 	}
-	list, err := listAdapters(c)
+	var idx uint32
+	if an.Route != nil {
+		idx = an.Route.IfIndex
+	}
+	snap, err := readSnapshot(c, idx)
 	if err != nil {
 		fail("adapters", err)
 	}
+	get := func(name, what string, v any) bool {
+		if err != nil {
+			return false // already reported once for the whole query
+		}
+		perr := snap.part(name, v)
+		if perr != nil && what != "" {
+			fail(what, perr)
+		}
+		return perr == nil
+	}
+	var list []Adapter
+	get("adapters", "adapters", &list)
 	if an.Route != nil {
 		if a, ok := findAdapter(list, an.Route.IfIndex); ok {
 			an.Adapter = &a
@@ -77,26 +93,26 @@ func collect(c *cli.Ctx, probes bool) Analysis {
 				an.DNSStatic, an.DNSKnown = st, true
 			}
 		}
-		if eff, err := effectiveDNS(c, a.IfIndex); err == nil {
+		var eff []dnsServerEntry
+		if get("dns", "", &eff) {
 			an.DNSEffective = effectiveV4(eff)
 		}
-		if props, err := readNICProps(c, a.IfIndex); err != nil {
-			fail("nic properties", err)
-		} else {
-			an.NICProps = props
+		var props []rawProp
+		if get("props", "nic properties", &props) {
+			an.NICProps = classifyProps(props)
 		}
-		if a.PnPDeviceID != "" {
-			if v, err := readPowerMgmt(c, a.PnPDeviceID); err == nil {
-				an.PowerOff = v
-			}
+		var pw []powerState
+		if get("power", "", &pw) {
+			an.PowerOff = allowTurnOff(pw)
 		}
 	}
-	if rules, err := listRules(c); err != nil {
-		fail("firewall rules", err)
-	} else {
-		an.BlockRules = rules
-		if len(rules) > 0 {
-			an.FirewallOff = firewallProfilesOff(c)
+	var rules []existingRule
+	if get("rules", "firewall rules", &rules) {
+		if an.BlockRules = validRules(rules); len(an.BlockRules) > 0 {
+			var ps []fwProfile
+			if get("profiles", "", &ps) {
+				an.FirewallOff = profilesOff(ps)
+			}
 		}
 	}
 	if probes {

@@ -109,17 +109,17 @@ func (p *winPinger) Ping(ctx context.Context, dst netip.Addr, o PingOpts) Reply 
 	buf := make([]byte, icmpEchoReplySize+size+8+128)
 	a4 := dst.As4()
 	dstAddr := binary.LittleEndian.Uint32(a4[:]) // IPAddr is network-order bytes in memory
-	var optPtr uintptr
+	var optPtr unsafe.Pointer                    // not uintptr: Go may move opt before the call
 	opt := ipOptionInformation{}
 	if o.TTL > 0 {
 		opt.TTL = uint8(min(o.TTL, 255))
-		optPtr = uintptr(unsafe.Pointer(&opt))
+		optPtr = unsafe.Pointer(&opt)
 	}
 	start := time.Now()
 	n, _, callErr := procIcmpSendEcho2.Call(h, 0, 0, 0,
 		uintptr(dstAddr),
 		uintptr(unsafe.Pointer(&payload[0])), uintptr(size),
-		optPtr,
+		uintptr(optPtr),
 		uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)),
 		uintptr(timeout/time.Millisecond))
 	rtt := time.Since(start)

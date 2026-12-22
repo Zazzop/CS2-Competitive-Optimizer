@@ -179,6 +179,11 @@ func Select(sel Selection) ([]Tweak, error) {
 					found = true
 				}
 			}
+			for _, t := range retiredTweaks {
+				if strings.EqualFold(t.ID, id) {
+					return nil, fmt.Errorf("%w: %s is no longer offered. %s", cli.ErrUsage, t.ID, t.Retired)
+				}
+			}
 			if !found {
 				return nil, fmt.Errorf("%w: unknown tweak id %q (see: cs2opt windows tweaks list)", cli.ErrUsage, id)
 			}
@@ -419,7 +424,7 @@ type PlaceboDefault struct {
 
 var placeboDefaults = []PlaceboDefault{
 	{"HKLM", `SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile`, "SystemResponsiveness", core.Dword(20), nil,
-		"MS: values <10 are clamped to 20; only affects MMCSS-registered threads"},
+		"Microsoft: values below 10 count as 20; only threads registered with MMCSS are affected, and CS2's engine does not seem to register"},
 	{"HKLM", `SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile`, "NetworkThrottlingIndex", core.Dword(10), nil,
 		"throttles non-multimedia packet processing only while MMCSS playback runs; no CS2 evidence"},
 	{"HKLM", `SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games`, "GPU Priority", core.Dword(8), nil,
@@ -431,11 +436,11 @@ var placeboDefaults = []PlaceboDefault{
 	{"HKLM", `SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games`, "SFIO Priority", core.String("Normal"), nil,
 		"MS: 'This value is not used'"},
 	{"HKLM", `SYSTEM\CurrentControlSet\Control\PriorityControl`, "Win32PrioritySeparation", core.Dword(2), []core.RegValue{core.Dword(0x26)},
-		"0x2/0x26 = Windows 'Programs' setting; other values are unproven"},
+		"2 and 0x26 both mean the Windows 'Programs' setting; no other value has evidence for games"},
 	{"HKLM", `SYSTEM\CurrentControlSet\Control\PriorityControl`, "IRQ8Priority", core.Absent(), nil,
 		"no effect on modern Windows (myth)"},
 	{"HKLM", `SYSTEM\CurrentControlSet\Control\Session Manager\kernel`, "GlobalTimerResolutionRequests", core.Absent(), nil,
-		"raises idle power; no documented benefit for a focused game"},
+		"raises idle power; CS2 asks for its own fine timer"},
 	{"HKLM", `SYSTEM\CurrentControlSet\Control\Power\PowerThrottling`, "PowerThrottlingOff", core.Absent(), nil,
 		"foreground game is never throttled; can push background work to P-cores"},
 }

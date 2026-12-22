@@ -23,6 +23,7 @@ var columns = map[string][]string{
 	"cpu":     {"MsCPUBusy", "CPUBusy"},
 	"gpu":     {"MsGPUBusy", "GPUBusy", "msGPUActive"},
 	"display": {"MsBetweenDisplayChange", "msBetweenDisplayChange", "DisplayedTime"},
+	"input":   {"MsAllInputToPhotonLatency", "AllInputToPhotonLatency"},
 	"click":   {"MsClickToPhotonLatency", "ClickToPhotonLatency"},
 	"mode":    {"PresentMode"},
 }
@@ -104,7 +105,8 @@ func ParseCSV(r io.Reader, process string) (*Capture, error) {
 			continue
 		}
 		f := Frame{FrameTimeMs: ft, CPUBusyMs: parseNum(field(rec, "cpu")), GPUBusyMs: parseNum(field(rec, "gpu")),
-			DisplayMs: parseNum(field(rec, "display")), ClickToPhoton: parseNum(field(rec, "click")), PresentMode: field(rec, "mode")}
+			DisplayMs: parseNum(field(rec, "display")), ClickToPhoton: parseNum(field(rec, "click")),
+			InputMs: parseNum(field(rec, "input")), PresentMode: field(rec, "mode")}
 		k := key{app, field(rec, "swap")}
 		groups[k] = append(groups[k], f)
 		appCount[app]++
@@ -144,7 +146,7 @@ func ParseCSV(r io.Reader, process string) (*Capture, error) {
 	return cap, nil
 }
 
-func keys(m map[string]int) []string {
+func keys[V any](m map[string]V) []string {
 	var out []string
 	for k := range m {
 		out = append(out, k)

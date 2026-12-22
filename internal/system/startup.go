@@ -207,7 +207,7 @@ func FillPublishers(c *cli.Ctx, es []StartupEntry) error {
 	}
 	js, _ := json.Marshal(paths)
 	var infos []sigInfo
-	if err := psJSON(c, c.Run, fmt.Sprintf(sigScript, base64.StdEncoding.EncodeToString(js)), &infos); err != nil {
+	if err := psJSON(core.WithTimeout(c, core.TimeoutSlow), c.Run, fmt.Sprintf(sigScript, base64.StdEncoding.EncodeToString(js)), &infos); err != nil {
 		return err
 	}
 	by := map[string]sigInfo{}
@@ -278,6 +278,7 @@ func runStartup(c *cli.Ctx, args []string) error {
 		}
 		u.Table([]string{"NAME", "STATE", "SOURCE", "PUBLISHER", "SIGNATURE", "TARGET"}, rows)
 		u.Info("disable with: cs2opt system startup --disable \"NAME\" --apply   (RunOnce entries are installer-managed and read-only)")
+		u.Info("apps from the Microsoft Store are not in this list: see Settings > Apps > Startup")
 	})
 }
 

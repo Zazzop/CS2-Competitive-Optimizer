@@ -28,15 +28,15 @@ type CuratedService struct {
 
 // Honest: these give ~0 FPS; value is privacy and less background noise.
 var curatedServices = []CuratedService{
-	{Name: "DiagTrack", Class: "D", Profile: "moderate", Proposed: "disabled", Allowed: []string{"manual", "disabled"}, Why: "Connected User Experiences and Telemetry — privacy only; breaks Insider/optional diagnostics"},
+	{Name: "DiagTrack", Class: "D", Profile: "moderate", Proposed: "disabled", Allowed: []string{"manual", "disabled"}, Why: "Connected User Experiences and Telemetry: privacy only; Microsoft's managed rollout of the 2023 Secure Boot certificates needs diagnostic data (monthly updates do not)"},
 	{Name: "dmwappushservice", Class: "D", Profile: "moderate", Proposed: "disabled", Allowed: []string{"manual", "disabled"}, Why: "WAP push routing — skip on MDM/Intune-enrolled (work) PCs"},
 	{Name: "MapsBroker", Class: "D", Profile: "safe", Proposed: "disabled", Allowed: []string{"manual", "disabled"}, Why: "Downloaded Maps Manager"},
 	{Name: "RetailDemo", Class: "D", Profile: "safe", Proposed: "disabled", Allowed: []string{"manual", "disabled"}, Why: "retail demo mode"},
 	{Name: "Fax", Class: "D", Profile: "moderate", Proposed: "disabled", Allowed: []string{"manual", "disabled"}, Why: "fax — opt-in printing group"},
 	{Name: "Spooler", Class: "D", Profile: "advanced", Proposed: "disabled", Allowed: []string{"auto", "manual", "disabled"}, Why: "Print Spooler — ONLY if you have no printers/PDF printer; security plus (PrintNightmare class)"},
 	{Name: "TrkWks", Class: "D", Profile: "advanced", Proposed: "manual", Allowed: []string{"auto", "manual"}, Why: "Distributed Link Tracking Client — tiny"},
-	{Name: "SysMain", Class: "C", Profile: "advanced", Proposed: "manual", Allowed: []string{"auto", "manual"}, Why: "benefit debated: helps HDD app launch, negligible either way on SSD — not recommended"},
-	{Name: "WSearch", Class: "C", Profile: "advanced", Proposed: "manual", Allowed: []string{"delayed", "manual"}, Why: "breaks Start/Outlook file search; indexer already backs off during activity — not recommended"},
+	{Name: "SysMain", Class: "C", Profile: "advanced", Proposed: "manual", Allowed: []string{"auto", "manual"}, Why: "leave it on: no game evidence, Microsoft advises against disabling it, and some apps start slower without it — not recommended"},
+	{Name: "WSearch", Class: "C", Profile: "advanced", Proposed: "manual", Allowed: []string{"delayed", "manual"}, Why: "breaks search in Start, Explorer and Outlook; Windows already pauses indexing in Game Mode — not recommended"},
 	{Name: "MessagingService", Class: "D", Profile: "advanced", Proposed: "disabled", Allowed: []string{"manual", "disabled"}, Why: "per-user text-messaging sync (template)", Template: true},
 	{Name: "PimIndexMaintenanceSvc", Class: "D", Profile: "advanced", Proposed: "disabled", Allowed: []string{"manual", "disabled"}, Why: "per-user contacts indexing (template)", Template: true},
 }

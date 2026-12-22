@@ -388,7 +388,7 @@ func setPriority(c *cli.Ctx, name, level string, persist bool) error {
 		cur[r.PID] = r.Priority
 	}
 	plan := cli.Plan{Title: "Process priority (live; resets when the process exits)",
-		Warning: "High priority can starve audio, Discord and mouse software threads; Windows already boosts the foreground window. Measure before/after."}
+		Warning: "High priority can starve audio, Discord and mouse software threads; Windows already boosts the foreground window. One 2026 test measured +0.2% average FPS in CS2, which is noise. Measure before/after."}
 	for _, p := range ps {
 		if cur[p.PID] == class {
 			continue

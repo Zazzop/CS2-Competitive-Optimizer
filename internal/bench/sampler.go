@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Zazzop/cs2opt/internal/cli"
+	"github.com/Zazzop/cs2opt/internal/core"
 	"github.com/Zazzop/cs2opt/internal/gpu"
 	"github.com/Zazzop/cs2opt/internal/hw"
 )
@@ -79,7 +80,7 @@ func startSampler(c *cli.Ctx, every time.Duration) *sampler {
 	} else {
 		args, used := smi.StreamArgs(every)
 		s.gpuUsed = used
-		ctx, cancel := context.WithCancel(c)
+		ctx, cancel := context.WithCancel(core.WithTimeout(c, 0)) // runs as long as the capture
 		s.gpuCancel = cancel
 		go func() {
 			defer close(s.gpuDone)

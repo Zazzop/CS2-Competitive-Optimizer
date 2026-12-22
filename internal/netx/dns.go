@@ -86,10 +86,13 @@ type dnsServerEntry struct {
 // Servers returns the server list.
 func (e dnsServerEntry) Servers() []string { return splitList(e.Joined) }
 
+func psDNS(ifIndex uint32) string {
+	return fmt.Sprintf("Get-DnsClientServerAddress -InterfaceIndex %d | Select-Object InterfaceIndex,@{n='Family';e={[int]$_.AddressFamily}},@{n='Servers';e={$_.ServerAddresses -join ','}}", ifIndex)
+}
+
 func effectiveDNS(c *cli.Ctx, ifIndex uint32) ([]dnsServerEntry, error) {
 	var out []dnsServerEntry
-	script := fmt.Sprintf("Get-DnsClientServerAddress -InterfaceIndex %d | Select-Object InterfaceIndex,@{n='Family';e={[int]$_.AddressFamily}},@{n='Servers';e={$_.ServerAddresses -join ','}}", ifIndex)
-	if err := core.PowerShellJSON(c, c.Run, script, &out); err != nil {
+	if err := core.PowerShellJSON(c, c.Run, psDNS(ifIndex), &out); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -305,6 +308,7 @@ func applyDNS(ctx context.Context, run core.Runner, s DNSState) error {
 	if err := s.validate(); err != nil {
 		return err
 	}
+	ctx = core.WithTimeout(ctx, core.TimeoutChange)
 	idx := "name=" + strconv.Itoa(int(s.IfIndex))
 	if len(s.Static) == 0 {
 		_, err := run.Run(ctx, "netsh.exe", "interface", s.Family, "set", "dnsservers", idx, "source=dhcp")

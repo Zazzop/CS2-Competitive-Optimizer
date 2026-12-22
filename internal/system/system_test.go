@@ -208,6 +208,65 @@ func TestTasksCuratedDisableAndRollback(t *testing.T) {
 	}
 }
 
+// Older versions could disable the Compatibility Appraiser. Now only turning
+// it on again and rolling back an old backup are possible.
+func TestRetiredTaskOnlyTurnsOn(t *testing.T) {
+	const app = `\Microsoft\Windows\Application Experience\Microsoft Compatibility Appraiser`
+	tc := newCtx(t, true)
+	tc.Runner.Responses["ps:Schedule.Service"] = core.FakeResponse{Out: `[{"Path":"\\Microsoft\\Windows\\Application Experience\\Microsoft Compatibility Appraiser","Enabled":false,"State":1,"LastRun":"","LastResult":0,"Author":"Microsoft","Actions":[],"Triggers":[]}]`}
+	tc.Runner.Responses["ps:Disable-ScheduledTask"] = core.FakeResponse{}
+	tc.Runner.Responses["ps:Enable-ScheduledTask"] = core.FakeResponse{}
+	if _, ok := CuratedTask(app); ok {
+		t.Fatal("still on the list of tasks to disable")
+	}
+	ts, err := ListTasks(tc.Ctx)
+	if err != nil || len(ts) != 1 || ts[0].Curated != "leave on" || !strings.Contains(ts[0].Note, "--enable") {
+		t.Fatalf("list = %+v %v", ts, err)
+	}
+	if err := runTasks(tc.Ctx, []string{"--disable", app}); !errors.Is(err, cli.ErrUsage) {
+		t.Fatalf("--disable: %v", err)
+	}
+	if n := countCalls(tc, "able-ScheduledTask"); n != 0 {
+		t.Fatalf("refused, but %d calls: %v", n, tc.Runner.Calls)
+	}
+	if err := runTasks(tc.Ctx, []string{"--enable", app}); err != nil {
+		t.Fatal(err)
+	}
+	if n := countCalls(tc, "Enable-ScheduledTask"); n != 1 {
+		t.Fatalf("--enable: %d calls: %v", n, tc.Runner.Calls)
+	}
+
+	// A backup as 1.x wrote it.
+	tc = newCtx(t, true)
+	tc.Runner.Responses["ps:Enable-ScheduledTask"] = core.FakeResponse{}
+	st, err := tc.Journal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const p = `"path":"\\Microsoft\\Windows\\Application Experience\\Microsoft Compatibility Appraiser"`
+	doc := `{"id":"20261216-100000-abcd","command":"system tasks","created":"2026-12-16T10:00:00Z","host":"x","entries":[
+	{"seq":1,"kind":"schtask","target":"x","before":{` + p + `,"enabled":true},"after":{` + p + `,"enabled":false},"state":"applied","time":"2026-12-16T10:00:00Z"}]}`
+	if err := os.WriteFile(filepath.Join(st.Dir, "20261216-100000-abcd.json"), []byte(doc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if res := rollbackLast(t, tc); len(res) != 1 || !res[0].OK {
+		t.Fatalf("rollback = %+v", res)
+	}
+	if n := countCalls(tc, "Enable-ScheduledTask"); n != 1 {
+		t.Fatalf("rollback calls: %v", tc.Runner.Calls)
+	}
+}
+
+func countCalls(tc *cli.TestCtx, part string) int {
+	n := 0
+	for _, c := range tc.Runner.Calls {
+		if strings.Contains(c, part) {
+			n++
+		}
+	}
+	return n
+}
+
 // ------------------------------------------------------------------ services
 
 func svcFixture() *winsvc.Fake {
@@ -466,6 +525,15 @@ func TestUSBPowerChangeAndRollback(t *testing.T) {
 }
 
 // ------------------------------------------------------------------ mouse
+
+func TestPollingHint(t *testing.T) {
+	if pollingHint(1000) != "" {
+		t.Error("1000 Hz needs no hint")
+	}
+	if h := pollingHint(8000); !strings.Contains(h, "--label 8000hz") || !strings.Contains(h, "no published measurement") {
+		t.Errorf("hint = %q", h)
+	}
+}
 
 func TestAnalyzeMouse(t *testing.T) {
 	rc := RawCounts{

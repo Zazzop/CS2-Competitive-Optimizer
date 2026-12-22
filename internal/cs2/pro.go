@@ -30,7 +30,7 @@ type Profile struct {
 func latencyCore(reflex string) map[string]string {
 	return map[string]string{
 		"setting.mat_vsync":       "0",
-		"setting.r_low_latency":   reflex,
+		keyLowLatency:             reflex,
 		"setting.fullscreen":      "1",
 		"setting.coop_fullscreen": "0",
 	}
@@ -74,12 +74,12 @@ var builtinProfiles = []Profile{
 			"setting.videocfg_texture_detail": "0", "setting.videocfg_fsr_detail": "0",
 			"setting.r_texturefilteringquality": "0", "setting.videocfg_dynamic_shadows": "1",
 		}),
-		Notes: []string{"Lowest shadow quality hides some player shadows — a visibility trade-off.",
-			"On a CPU-bound system (common at 4:3 low-res) these settings raise average FPS only slightly; benchmark before/after."},
+		Notes: []string{"Player shadows come from Dynamic Shadows (kept on 'All'), not from the shadow quality.",
+			"In the tests we know of, video settings moved the average FPS but hardly the 1% lows; benchmark before/after."},
 	},
 	{
 		ID: "stable-frametime", Name: "Stable Frametime",
-		Goal: "Consistent frame pacing and high P1/P0.1: moderate settings plus a frame cap below your 1% low.",
+		Goal: "Consistent frame pacing: moderate settings, and a frame cap as an experiment.",
 		Video: merge(latencyCore("1"), map[string]string{
 			"setting.msaa_samples": "2", "setting.r_csgo_cmaa_enable": "0",
 			"setting.videocfg_ao_detail": "0", "setting.videocfg_particle_detail": "1",
@@ -87,7 +87,7 @@ var builtinProfiles = []Profile{
 			"setting.videocfg_shadow_quality": "1", "setting.videocfg_parallax_detail": "0",
 			"setting.videocfg_dynamic_shadows": "1", "setting.videocfg_fsr_detail": "0",
 		}),
-		Notes: []string{"Set the cap with --fps-cap N (writes fps_max to autoexec.cfg). A good starting point is just below the P1 FPS of your last benchmark; measure again."},
+		Notes: []string{"A cap can smooth frame pacing or make it worse. Try a driver cap first, then fps_max (--fps-cap N writes it to autoexec.cfg), and keep it only if P1 improves in 'cs2opt benchmark compare'."},
 	},
 	{
 		ID: "balanced", Name: "Balanced Competitive",
@@ -100,7 +100,8 @@ var builtinProfiles = []Profile{
 			"setting.videocfg_texture_detail": "1", "setting.videocfg_dynamic_shadows": "1",
 			"setting.videocfg_fsr_detail": "0", "setting.r_texturefilteringquality": "3",
 		}),
-		Notes: []string{"Default comparison profile for 'cs2opt scan'."},
+		Notes: []string{"Default comparison profile for 'cs2opt scan'.",
+			"Trades average FPS for image quality; compare it with max-fps on your PC."},
 	},
 }
 
@@ -188,6 +189,25 @@ func LoadProfile(c *cli.Ctx, id string) (Profile, error) {
 	return Profile{}, fmt.Errorf("%w: unknown profile %q (available: %s)", cli.ErrUsage, id, strings.Join(ProfileIDs(c), ", "))
 }
 
+// GPUVendorFunc is wired by the app to the hardware module. It returns the
+// primary GPU's vendor ("NVIDIA", "AMD", …); nil or an error = unknown.
+var GPUVendorFunc func(c *cli.Ctx) (string, error)
+
+// forGPU adapts a profile to the installed GPU: r_low_latency 2 (on + boost)
+// is NVIDIA-only, so other vendors get 1 (AMD Anti-Lag 2 on).
+func forGPU(c *cli.Ctx, p Profile) Profile {
+	if GPUVendorFunc == nil || p.Video[keyLowLatency] != "2" {
+		return p
+	}
+	vendor, err := GPUVendorFunc(c)
+	if err != nil || vendor == "" || vendor == "NVIDIA" {
+		return p
+	}
+	p.Video = merge(p.Video, map[string]string{keyLowLatency: "1"})
+	p.Notes = append([]string{"r_low_latency is set to 1: boost (2) works only on NVIDIA GPUs, this PC has " + vendor + "."}, p.Notes...)
+	return p
+}
+
 // ProTrend is an aggregate statistic about professional players' settings.
 type ProTrend struct {
 	Setting string `json:"setting"`
@@ -198,14 +218,12 @@ type ProTrend struct {
 
 // proTrends are aggregate, dated observations — deliberately not copies of
 // individual players' configs, which change weekly and are unverifiable.
+const srcProOptions = "https://prosettings.net/guides/cs2-options"
+
 var proTrends = []ProTrend{
-	{"Resolution", "1280x960 4:3 stretched is the most common (~53–61% of tracked pros), 1024x768 ~15%, 1920x1080 ~13% (2026 snapshots)", ImpactPreference, "https://prosettings.net/blog/cs2-resolutions/"},
-	{"Aspect ratio", "4:3 used by roughly 59–78% depending on snapshot; stretched far more common than black bars", ImpactPreference, "https://prosettings.net/blog/cs2-resolutions/"},
-	{"V-Sync", "off — universal among pros (adds latency)", ImpactLatency, "https://www.nvidia.com/en-us/geforce/guides/system-latency-optimization-guide/"},
-	{"NVIDIA Reflex", "enabled (On or On+Boost)", ImpactLatency, "https://www.nvidia.com/en-us/geforce/guides/system-latency-optimization-guide/"},
-	{"Display mode", "fullscreen", ImpactLatency, "https://www.nvidia.com/en-us/geforce/guides/system-latency-optimization-guide/"},
-	{"Boost player contrast", "mostly enabled (visibility)", ImpactPreference, "https://prosettings.net/games/cs2/"},
-	{"Shadows", "medium/high is common so player shadows render (visibility)", ImpactPreference, "https://prosettings.net/games/cs2/"},
+	{"Resolution", "1280x960 65%, 1024x768 9%, 1920x1080 9%, 1280x1024 6%, 1440x1080 4% of 966 tracked pros (21 December 2026)", ImpactPreference, srcProOptions},
+	{"Aspect ratio", "4:3 resolutions add up to about 78% of tracked pros (same list)", ImpactPreference, srcProOptions},
+	{"Scaling", "stretched for 96% of the 1280x960 players and 68% of the 1024x768 players (same list)", ImpactPreference, srcProOptions},
 }
 
 func proCommands() []*cli.Command {
@@ -224,7 +242,7 @@ func proCommands() []*cli.Command {
 					rows = append(rows, []string{t.Setting, string(t.Kind), t.Trend})
 				}
 				c.UI.Table([]string{"SETTING", "KIND", "TREND"}, rows)
-				c.UI.Info("individual pro configs change constantly and are self-reported — cs2opt does not copy them; only 'latency'/'performance' rows have a measurable effect")
+				c.UI.Info("individual pro configs change constantly and are self-reported, so cs2opt does not copy them; these are preferences, not performance settings")
 			})
 		}},
 		{Path: "pro new", Summary: "Create a custom profile file from a built-in profile", Run: runProNew},
@@ -301,6 +319,7 @@ func runProApply(c *cli.Ctx, args []string) error {
 	if err != nil {
 		return err
 	}
+	p = forGPU(c, p)
 	path, err := videoTarget(c, *account)
 	if err != nil {
 		return err
@@ -326,6 +345,12 @@ func runProApply(c *cli.Ctx, args []string) error {
 			return fmt.Errorf("%w: --aspect must be 4:3, 16:9 or 16:10", cli.ErrUsage)
 		}
 		want["setting.aspectratiomode"] = ar
+	}
+	if opt := lowLatencyOffFor(c, path); opt != "" {
+		if _, ok := want[keyLowLatency]; ok {
+			delete(want, keyLowLatency)
+			c.UI.Info("%s", lowLatencyOffNote(opt))
+		}
 	}
 	resW, resH := v.Get("setting.defaultres"), v.Get("setting.defaultresheight")
 	if w, ok := want["setting.defaultres"]; ok {

@@ -74,12 +74,12 @@ Change kinds are pluggable: `journal.Register(kind, Handler{Validate, Revert})`.
 
 ## Analysis pipeline
 
-Each module registers read-only `advice.Check`s. A check returns `Finding`s with a severity (ok/info/suggest/warning/critical), an evidence class (A–E) and the `Fix` command. `scan`, `recommend`, `health` and `report` run the checks. A failing or panicking check is recorded, never fatal. Slow checks (network probes, update search) are skipped with `--quick`.
+Each module registers read-only `advice.Check`s. A check returns `Finding`s with a severity (ok/info/suggest/warning/critical), an evidence class (A–E) and the `Fix` command. `scan`, `recommend`, `health` and `report` run the checks. A failing or panicking check is recorded, never fatal. Slow checks (network probes, update search) are skipped with `--quick`. Checks run one after another; `Result.Timings` records how long each took (`scan --timings`).
 
 ## System access rules
 
-- External programs run through `core.Runner`. PowerShell gets `-EncodedCommand`, UTF-8 output and `ConvertTo-Json`.
-- Localized text output (netsh, schtasks, sfc, powercfg names) is **not** parsed. The tool uses CIM/JSON, Win32 APIs, GUIDs and numeric values. The Windows display language can be anything; development ran on a Turkish-locale system.
+- External programs run through `core.Runner`. Each call has a time limit: 60 seconds, unless the caller raises it with `core.WithTimeout`. PowerShell gets `-EncodedCommand`, UTF-8 output and `ConvertTo-Json`.
+- Localized text output (netsh, schtasks, sfc, powercfg names) is **not** parsed. The one exception is `bcdedit /enum`, whose option names are not translated; an unknown value never causes a warning. The tool uses CIM/JSON, Win32 APIs, GUIDs and numeric values. The Windows display language can be anything; development ran on a Turkish-locale system.
 - Registry access goes through `core.Registry`. When the elevated process runs as a different account than the desktop user, HKCU is redirected to `HKEY_USERS\<desktop user SID>`.
 - No kernel drivers, no injection, no game-file edits.
 

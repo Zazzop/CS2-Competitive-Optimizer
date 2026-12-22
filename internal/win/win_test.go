@@ -1,7 +1,9 @@
 package win
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -9,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Zazzop/cs2opt/internal/advice"
 	"github.com/Zazzop/cs2opt/internal/cli"
 	"github.com/Zazzop/cs2opt/internal/core"
 	"github.com/Zazzop/cs2opt/internal/journal"
@@ -351,6 +354,39 @@ func TestCleanupPreviewDeletesNothing(t *testing.T) {
 	}
 }
 
+func TestUnsafeTempRootIsNeverSwept(t *testing.T) {
+	prof := t.TempDir()
+	t.Setenv("USERPROFILE", prof)
+	t.Setenv("LOCALAPPDATA", filepath.Join(prof, `AppData\Local`))
+	for _, bad := range []string{`R:\`, `C:\`, `relative\temp`, prof, filepath.Dir(prof), filepath.Join(prof, "AppData"),
+		filepath.Join(prof, "downloads"), os.Getenv("SystemRoot"), strings.ToUpper(os.Getenv("ProgramFiles"))} {
+		if unsafeRoot(bad) == "" {
+			t.Errorf("%q accepted as a temp folder", bad)
+		}
+	}
+	for _, ok := range []string{filepath.Join(prof, `AppData\Local\Temp`), `R:\Temp`, `D:\Temp\user`} {
+		if why := unsafeRoot(ok); why != "" {
+			t.Errorf("%q refused: %s", ok, why)
+		}
+	}
+
+	// End to end: TEMP is the profile itself, an old personal file survives.
+	old := time.Now().Add(-72 * time.Hour)
+	p := filepath.Join(prof, "thesis.docx")
+	_ = os.WriteFile(p, []byte("1"), 0o644)
+	_ = os.Chtimes(p, old, old)
+	t.Setenv("TMP", prof)
+	t.Setenv("TEMP", prof)
+	tc := newCtx(t, true)
+	tc.Opts.Apply, tc.Opts.Yes = true, true
+	if err := runCleanup(tc.Ctx, []string{"--categories", "temp"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(p); err != nil {
+		t.Fatal("cleanup deleted a personal file because TEMP pointed to the profile")
+	}
+}
+
 var ghostFixture = []pnp.Device{
 	{InstanceID: `USB\VID_047F&PID_430A\B823`, Class: "USB", Name: "USB Composite Device", LastRemoval: time.Now().Add(-40 * 24 * time.Hour)},
 	{InstanceID: `USB\VID_0B95&PID_1790\00F5`, Class: "Net", Name: "ASIX USB Ethernet", LastRemoval: time.Now().Add(-60 * 24 * time.Hour)},
@@ -449,6 +485,19 @@ func TestDebloatProtectionAndRollback(t *testing.T) {
 	if res := rollbackLast(t, tc); len(res) != 1 || !res[0].OK {
 		t.Fatalf("appx rollback = %+v", res)
 	}
+
+	// A removal that was cut off: nothing to do while the app is still there,
+	// but an app that Windows removed anyway must stay on the rollback list.
+	cut := &journal.Entry{State: journal.Pending, Error: "time limit", Before: []byte(`{"name":"Microsoft.BingNews","storeId":"9WZDNCRFHVFW"}`)}
+	env := journal.Env{Run: tc.Runner}
+	if err := (appxHandler{}).Revert(tc.Ctx, env, cut); err != nil {
+		t.Fatalf("app still installed: %v", err)
+	}
+	tc.Runner.Responses["ps:Get-AppxPackage"] = core.FakeResponse{}
+	tc.Runner.Responses["winget.exe install --id 9WZDNCRFHVFW*"] = core.FakeResponse{Err: errors.New("offline")}
+	if err := (appxHandler{}).Revert(tc.Ctx, env, cut); err == nil {
+		t.Fatal("a removed app was booked as undone")
+	}
 }
 
 func TestRestorePointCreateRestoresFrequency(t *testing.T) {
@@ -538,6 +587,9 @@ func TestRepairDISMExitCode(t *testing.T) {
 	if !strings.Contains(tc.Stdout.String(), "0x800F081F") || !strings.Contains(tc.Stdout.String(), `"lastProgress": 30`) {
 		t.Fatalf("output = %s", tc.Stdout.String())
 	}
+	if l := tc.Runner.Limits[len(tc.Runner.Limits)-1]; l != core.TimeoutRepair {
+		t.Errorf("DISM time limit = %s", l)
+	}
 	if err := runRepair(tc.Ctx, []string{"--sfc", "--dism-check"}); !errors.Is(err, cli.ErrUsage) {
 		t.Fatal("two steps must be a usage error")
 	}
@@ -625,3 +677,150 @@ func TestAnalyzeAndChecks(t *testing.T) {
 }
 
 var defaultSvc = winsvc.Default
+
+// Older versions wrote these three values. They are no longer offered, but a
+// backup made by such a version must still be undone.
+func TestRetiredTweaksStayRestorable(t *testing.T) {
+	old := []struct {
+		id, path, name, before, after string
+		want                          core.RegValue
+	}{
+		{"power-throttling-off", `SYSTEM\CurrentControlSet\Control\Power\PowerThrottling`, "PowerThrottlingOff",
+			`{"exists":false}`, `{"exists":true,"type":"DWORD","num":1}`, core.Absent()},
+		{"mmcss-system-responsiveness-10", `SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile`, "SystemResponsiveness",
+			`{"exists":true,"type":"DWORD","num":20}`, `{"exists":true,"type":"DWORD","num":10}`, core.Dword(20)},
+		{"global-timer-resolution-requests", `SYSTEM\CurrentControlSet\Control\Session Manager\kernel`, "GlobalTimerResolutionRequests",
+			`{"exists":false}`, `{"exists":true,"type":"DWORD","num":1}`, core.Absent()},
+	}
+	if len(old) != len(retiredTweaks) {
+		t.Fatalf("%d retired tweaks, %d tested", len(retiredTweaks), len(old))
+	}
+	tc := newCtx(t, true)
+	st, err := tc.Journal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var entries []string
+	for i, o := range old {
+		for _, tw := range Catalog() {
+			if tw.ID == o.id {
+				t.Errorf("%s is still offered", o.id)
+			}
+		}
+		if _, err := Select(Selection{IDs: []string{o.id}}); !errors.Is(err, cli.ErrUsage) || !strings.Contains(err.Error(), "no longer offered") {
+			t.Errorf("--id %s: %v", o.id, err)
+		}
+		key, _ := json.Marshal(o.path)
+		side := func(v string) string {
+			return fmt.Sprintf(`{"hive":"HKLM","path":%s,"name":%q,"value":%s}`, key, o.name, v)
+		}
+		entries = append(entries, fmt.Sprintf(`{"seq":%d,"kind":"registry","target":"HKLM","before":%s,"after":%s,"state":"applied","time":"2026-12-16T10:00:00Z"}`,
+			i+1, side(o.before), side(o.after)))
+	}
+	_ = tc.FReg.Set("HKLM", old[0].path, old[0].name, core.Dword(1))
+	_ = tc.FReg.Set("HKLM", old[1].path, old[1].name, core.Dword(10))
+	_ = tc.FReg.Set("HKLM", old[2].path, old[2].name, core.Dword(1))
+	doc := `{"id":"20261216-100000-abcd","command":"windows tweaks apply","created":"2026-12-16T10:00:00Z","host":"x","entries":[` + strings.Join(entries, ",") + `]}`
+	if err := os.WriteFile(filepath.Join(st.Dir, "20261216-100000-abcd.json"), []byte(doc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res := rollbackLast(t, tc)
+	if len(res) != len(old) {
+		t.Fatalf("rollback = %+v", res)
+	}
+	for _, r := range res {
+		if !r.OK {
+			t.Errorf("rollback %s: %s", r.Target, r.Error)
+		}
+	}
+	for _, o := range old {
+		if v, _ := tc.FReg.Get("HKLM", o.path, o.name); !v.Equal(o.want) {
+			t.Errorf("%s = %v after rollback, want %v", o.name, v, o.want)
+		}
+	}
+}
+
+func TestSecureBootCertificates(t *testing.T) {
+	const state, serv = `SYSTEM\CurrentControlSet\Control\SecureBoot\State`, `SYSTEM\CurrentControlSet\Control\SecureBoot\Servicing`
+	orig := pnp.Enumerate
+	pnp.Enumerate = func(bool) ([]pnp.Device, error) { return nil, nil }
+	defer func() { pnp.Enumerate = orig }()
+	for _, tt := range []struct {
+		on             uint64
+		status         string
+		errCode        uint64
+		sev            advice.Severity
+		wantNoFinding  bool
+		wantCertStatus string
+	}{
+		{1, "Updated", 0, "", true, "updated"},
+		{1, "InProgress", 0, advice.Info, false, "in-progress"},
+		{1, "NotStarted", 0, advice.Info, false, "not-started"},
+		{1, "NotStarted", 0x8007015E, advice.Suggest, false, "not-started"},
+		{1, "", 0, "", true, "unknown"},
+		{0, "NotStarted", 0, "", true, ""}, // Secure Boot off is the finding that matters
+	} {
+		tc := newCtx(t, false)
+		_ = tc.FReg.Set("HKLM", state, "UEFISecureBootEnabled", core.Dword(uint32(tt.on)))
+		if tt.status != "" {
+			_ = tc.FReg.Set("HKLM", serv, "UEFICA2023Status", core.String(tt.status))
+			_ = tc.FReg.Set("HKLM", serv, "UEFICA2023Error", core.Dword(uint32(tt.errCode)))
+		}
+		got := ""
+		if cert := ReadSecurity(tc.Ctx).Cert; cert != nil {
+			got = cert.Status
+		}
+		if got != tt.wantCertStatus {
+			t.Errorf("%q: status %q, want %q", tt.status, got, tt.wantCertStatus)
+		}
+		fs, _ := checkSecurity(tc.Ctx)
+		var hit *advice.Finding
+		for i := range fs {
+			if fs[i].ID == "secure-boot-certificates" {
+				hit = &fs[i]
+			}
+		}
+		if (hit == nil) != tt.wantNoFinding || (hit != nil && hit.Severity != tt.sev) {
+			t.Errorf("%+v: finding %+v", tt, hit)
+		}
+	}
+}
+
+const bcdFixture = `
+Windows Boot Loader
+-------------------
+identifier              {current}
+device                  partition=C:
+path                    \WINDOWS\system32\winload.efi
+useplatformclock        %s
+disabledynamictick      %s
+nx                      OptIn
+`
+
+func TestBootClock(t *testing.T) {
+	if got := ParseBootClock("nx OptIn\r\npath x\r\n"); len(got) != 0 {
+		t.Errorf("clean entry: %+v", got)
+	}
+	for _, no := range []string{"No", "Hayır", "Hay\ufffdr", "n\xc6o", "Nein"} {
+		if got := ParseBootClock(fmt.Sprintf(bcdFixture, no, no)); len(got) != 0 {
+			t.Errorf("%q read as on: %+v", no, got)
+		}
+	}
+	tc := newCtx(t, false)
+	if fs, err := checkBootClock(tc.Ctx); err != nil || fs != nil || len(tc.Runner.Calls) != 0 {
+		t.Errorf("without administrator rights: %v %v %v", fs, err, tc.Runner.Calls)
+	}
+	tc.Elevated = true
+	for word, sev := range map[string]advice.Severity{"Yes": advice.Warning, "Evet": advice.Warning, "Oo": advice.Info} {
+		tc.Runner.Responses["bcdedit.exe /enum {current}"] = core.FakeResponse{Out: fmt.Sprintf(bcdFixture, word, word)}
+		fs, err := checkBootClock(tc.Ctx)
+		if err != nil || len(fs) != 2 || fs[0].Severity != sev || fs[1].Severity != advice.Info {
+			t.Errorf("%s: %+v %v", word, fs, err)
+		}
+	}
+	for _, c := range tc.Runner.Calls {
+		if c != "bcdedit.exe /enum {current}" {
+			t.Errorf("boot options may only be read, got %q", c)
+		}
+	}
+}

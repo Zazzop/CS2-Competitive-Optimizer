@@ -18,7 +18,9 @@ import (
 )
 
 func init() {
-	for _, t := range catalog {
+	// Retired tweaks stay on the allowlist, so that changes made by an older
+	// version can still be rolled back.
+	for _, t := range append(append([]Tweak{}, catalog...), retiredTweaks...) {
 		for _, r := range t.Registry {
 			journal.AllowRegistry(r.Hive, r.Path)
 		}
@@ -58,6 +60,7 @@ func registerChecks() {
 	advice.Register(advice.Check{Name: "windows-state", Module: "windows", Run: checkState})
 	advice.Register(advice.Check{Name: "windows-tweaks", Module: "windows", Run: checkTweaks})
 	advice.Register(advice.Check{Name: "windows-ghost-devices", Module: "windows", Run: checkGhosts})
+	advice.Register(advice.Check{Name: "windows-boot-clock", Module: "windows", Run: checkBootClock})
 }
 
 func checkSecurity(c *cli.Ctx) ([]advice.Finding, error) {
@@ -80,6 +83,11 @@ func checkSecurity(c *cli.Ctx) ([]advice.Finding, error) {
 	if len(fs) == 0 {
 		fs = append(fs, advice.Finding{ID: "faceit-prereqs", Title: "FACEIT prerequisites (TPM 2.0, Secure Boot) present", Severity: advice.OK, Class: advice.ClassProven,
 			Current: fmt.Sprintf("SecureBoot %s, TPM %s, VBS %s", s.SecureBoot, s.TPM20, s.VBS)})
+	}
+	if s.Cert != nil {
+		if f := s.Cert.finding(); f != nil {
+			fs = append(fs, *f)
+		}
 	}
 	return fs, nil
 }
