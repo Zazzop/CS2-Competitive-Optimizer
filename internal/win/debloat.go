@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/Zazzop/cs2opt/internal/cli"
+	"github.com/Zazzop/cs2opt/internal/core"
 	"github.com/Zazzop/cs2opt/internal/journal"
 )
 
@@ -189,12 +190,20 @@ func (appxHandler) Validate(e *journal.Entry) error {
 }
 
 func (appxHandler) Revert(ctx context.Context, env journal.Env, e *journal.Entry) error {
-	if failedApply(e) {
-		return nil
-	}
 	var s appxState
 	if err := json.Unmarshal(e.Before, &s); err != nil {
 		return err
+	}
+	if failedApply(e) {
+		// A removal that was cut off (Ctrl+C, time limit) may still be finished
+		// by Windows: only an app that is still there needs nothing.
+		out, err := ps(ctx, env.Run, "Get-AppxPackage -Name '"+s.Name+"' | Select-Object -ExpandProperty PackageFullName")
+		if err != nil {
+			return fmt.Errorf("cannot tell whether %s is still installed: %w", s.Name, err)
+		}
+		if strings.TrimSpace(string(out)) != "" {
+			return nil
+		}
 	}
 	if s.Retired {
 		return journal.CannotUndo("%s was discontinued by Microsoft — it cannot be reinstalled", s.Name)
@@ -207,7 +216,7 @@ func (appxHandler) Revert(ctx context.Context, env journal.Env, e *journal.Entry
 	}
 	// 2. Microsoft Store via winget.
 	if s.StoreID != "" {
-		_, err := env.Run.Run(ctx, "winget.exe", "install", "--id", s.StoreID, "--source", "msstore",
+		_, err := env.Run.Run(core.WithTimeout(ctx, core.TimeoutSearch), "winget.exe", "install", "--id", s.StoreID, "--source", "msstore",
 			"--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity")
 		if err == nil {
 			return nil

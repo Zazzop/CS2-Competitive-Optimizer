@@ -55,7 +55,7 @@ func TestElevatedOpenKeepsSessionsReadable(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := os.ReadFile(blob); err == nil {
-		t.Log("the old command did not lock the files on this Windows")
+		t.Error("the old command did not lock the files here, so this test proves nothing")
 	}
 	check("start after an old version")
 }

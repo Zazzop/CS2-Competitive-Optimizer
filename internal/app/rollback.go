@@ -1,7 +1,9 @@
 package app
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"strconv"
 
 	"github.com/Zazzop/cs2opt/internal/cli"
@@ -44,12 +46,26 @@ func rollbackCommands() []*cli.Command {
 	}
 }
 
-func listSessions(c *cli.Ctx, detail bool) error {
+// readSessions loads all sessions, newest first. It names the journal files
+// that cannot be read: without this, "nothing to roll back" would hide changes
+// that are still in place.
+func readSessions(c *cli.Ctx) (*journal.Store, []*journal.Session, error) {
 	st, err := c.Journal()
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 	ss, err := st.Sessions()
+	if errors.Is(err, fs.ErrPermission) {
+		return nil, nil, cli.ErrNeedAdmin // the folder is for administrators only
+	}
+	for _, err := range st.Unreadable {
+		c.UI.Warn("a rollback file cannot be read, so its changes cannot be undone automatically: %v", err)
+	}
+	return st, ss, err
+}
+
+func listSessions(c *cli.Ctx, detail bool) error {
+	_, ss, err := readSessions(c)
 	if err != nil {
 		return err
 	}
@@ -80,49 +96,37 @@ func listSessions(c *cli.Ctx, detail bool) error {
 	})
 }
 
-// warnUnreadable names the journal files that cannot be read: without
-// this, "nothing to roll back" would hide changes that are still in place.
-func warnUnreadable(c *cli.Ctx, st *journal.Store) {
-	for _, err := range st.Unreadable {
-		c.UI.Warn("a rollback file cannot be read, so its changes cannot be undone automatically: %v", err)
-	}
-}
-
 func runRollback(c *cli.Ctx, args []string) error {
-	fs := c.Flags("rollback", "")
-	last := fs.Bool("last", false, "revert the most recent session")
-	all := fs.Bool("all", false, "revert every session, newest first")
-	if err := cli.Parse(fs, args, true); err != nil {
+	flags := c.Flags("rollback", "")
+	last := flags.Bool("last", false, "revert the most recent session")
+	all := flags.Bool("all", false, "revert every session, newest first")
+	if err := cli.Parse(flags, args, true); err != nil {
 		return err
 	}
-	st, err := c.Journal()
+	if flags.NArg() == 0 && !*all && !*last {
+		return listSessions(c, false)
+	}
+	st, sessions, err := readSessions(c)
 	if err != nil {
 		return err
 	}
-	sessions, err := st.Sessions()
-	if err != nil {
-		return err
-	}
-	warnUnreadable(c, st)
 	var targets []*journal.Session
 	switch {
-	case fs.NArg() > 0:
-		s, err := st.Load(fs.Arg(0))
+	case flags.NArg() > 0:
+		s, err := st.Load(flags.Arg(0))
 		if err != nil {
-			return fmt.Errorf("%w: session %q not found", cli.ErrUsage, fs.Arg(0))
+			return fmt.Errorf("%w: session %q not found", cli.ErrUsage, flags.Arg(0))
 		}
 		targets = append(targets, s)
 	case *all:
 		targets = sessions
-	case *last:
+	default: // --last
 		for _, s := range sessions {
 			if s.Pending() > 0 {
 				targets = append(targets, s)
 				break
 			}
 		}
-	default:
-		return listSessions(c, false)
 	}
 	plan := cli.Plan{Title: "Rollback"}
 	for _, s := range targets {

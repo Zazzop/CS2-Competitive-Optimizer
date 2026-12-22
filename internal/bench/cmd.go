@@ -320,6 +320,14 @@ func runStop(c *cli.Ctx, args []string) error {
 	if err := jsonUnmarshal(b, &a); err != nil {
 		return fmt.Errorf("active capture state is corrupt: %w", err)
 	}
+	// active.json is user-writable: run its program under the same rules as at the start.
+	src := srcPath
+	if exe, s, err := Locate(c); err == nil && strings.EqualFold(exe, a.Exe) {
+		src = s
+	}
+	if _, err := verifyBeforeRun(c, a.Exe, src); err != nil {
+		return err
+	}
 	if _, err := c.Run.Run(c, a.Exe, "--terminate_existing_session", "--session_name", SessionName); err != nil {
 		c.UI.Warn("PresentMon stop returned: %v", err)
 	}

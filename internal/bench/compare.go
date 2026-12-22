@@ -265,6 +265,14 @@ func comparisonNotes(cmp Comparison, a, b []*Summary) []string {
 	if anyRun(a, b, func(s *Summary) bool { return s.Metrics.Capped }) {
 		n = append(n, "At least one run hit a frame cap (fps_max, V-Sync, G-SYNC or a driver limit). A cap hides any gain in average FPS: for the test, set fps_max 0 in the main menu and turn V-Sync off yourself.")
 	}
+	for _, side := range [][]*Summary{a, b} {
+		if len(side) > 1 && !slices.ContainsFunc(side, func(s *Summary) bool {
+			return s.Metrics.AvgFPS != side[0].Metrics.AvgFPS || s.Metrics.Frames != side[0].Metrics.Frames
+		}) {
+			n = append(n, "All runs of one side are exactly alike. Real runs never are: was one file imported several times? Then the range is meaningless.")
+			break
+		}
+	}
 	if env := envDifferences(a, b); len(env) > 0 {
 		n = append(n, "Not the same on both sides: "+strings.Join(env, "; ")+". Fine if that is what you tested, otherwise the result may come from it.")
 	}

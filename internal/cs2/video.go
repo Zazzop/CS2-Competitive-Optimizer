@@ -54,7 +54,7 @@ var videoKeys = []VideoKey{
 	{"setting.videocfg_shadow_quality", "Global shadow quality", ImpactFPS, advice.ClassHardware, "0 low … 3 very high", "Medium costs about 2%, High 5%, Very High 10-22% average FPS. Player shadows come from Dynamic Shadows, not from this setting"},
 	{"setting.videocfg_dynamic_shadows", "Dynamic shadows", ImpactPreference, advice.ClassNeutral, "0 sun only / 1 all", "All lets players cast shadows from every light; Valve warns that Sun Only can be a competitive disadvantage. Costs under 1%"},
 	{"setting.videocfg_texture_detail", "Model/texture detail", ImpactFPS, advice.ClassHardware, "0–2", "Medium costs about 3%, High 5-9% average FPS; also uses more VRAM"},
-	{"setting.r_texturefilteringquality", "Texture filtering", ImpactPreference, advice.ClassNeutral, "0 bilinear … 5 AF16x", "AF16x costs about 1%"},
+	{"setting.r_texturefilteringquality", "Texture filtering", ImpactPreference, advice.ClassNeutral, "0 bilinear … 5 AF16x", "AF16x costs about 1%; avoid Trilinear, it had 6.5% worse 1% lows in one test"},
 	{"setting.shaderquality", "Shader detail", ImpactFPS, advice.ClassHardware, "0/1", "High costs about 1.5%"},
 	{"setting.videocfg_particle_detail", "Particle detail", ImpactFPS, advice.ClassHardware, "0–3", "Medium and High cost about 4%, Very High about 10%; High and Very High also had worse 0.1% lows"},
 	{"setting.videocfg_ao_detail", "Ambient occlusion", ImpactFPS, advice.ClassHardware, "0 off / 2 medium / 3 high", "about 1%, no competitive benefit"},

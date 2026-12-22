@@ -25,6 +25,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -153,7 +154,7 @@ func Open(dir string, env Env, lockACL bool) (*Store, error) {
 	// Such a root is quarantined (renamed) and recreated, never trusted.
 	root := filepath.Dir(dir)
 	if _, err := os.Stat(root); err == nil {
-		if trusted, err := OwnerTrusted(root); err == nil && !trusted {
+		if trusted, err := OwnerTrusted(root); err != nil || !trusted { // an owner nobody can read is not trusted either
 			q := root + ".untrusted-" + time.Now().Format("20060102-150405")
 			if err := os.Rename(root, q); err != nil {
 				return nil, fmt.Errorf("journal root %s is owned by a non-administrator and could not be quarantined: %w", root, err)
@@ -273,30 +274,35 @@ func (ss *Session) Changed() bool {
 
 // Sessions lists sessions newest first.
 func (s *Store) Sessions() ([]*Session, error) {
-	files, err := filepath.Glob(filepath.Join(s.Dir, "*.json"))
+	s.Unreadable = nil
+	// Not filepath.Glob: it hides "access denied" and returns an empty list.
+	files, err := os.ReadDir(s.Dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}
 	var out []*Session
-	s.Unreadable = nil
 	for _, f := range files {
-		ss, err := s.Load(strings.TrimSuffix(filepath.Base(f), ".json"))
+		if f.IsDir() || filepath.Ext(f.Name()) != ".json" {
+			continue
+		}
+		ss, err := s.Load(strings.TrimSuffix(f.Name(), ".json"))
 		if err != nil {
 			s.Unreadable = append(s.Unreadable, err)
 			continue
 		}
 		out = append(out, ss)
 	}
-	// Newest first. The ID ends in random digits, so sessions of the same
-	// second are ordered by their exact creation time: undoing two changes to
-	// one value in the wrong order would leave the older change in place.
-	const stamp = len("20060102-150405")
+	// Newest first, by the exact creation time: undoing two changes to one
+	// value in the wrong order would leave the older change in place. The ID
+	// has local time (wrong order when the clocks change) and random digits.
 	sort.Slice(out, func(i, j int) bool {
-		a, b := out[i], out[j]
-		if x, y := a.ID[:min(stamp, len(a.ID))], b.ID[:min(stamp, len(b.ID))]; x != y {
-			return x > y
+		if a, b := out[i], out[j]; !a.Created.Equal(b.Created) {
+			return a.Created.After(b.Created)
 		}
-		return a.Created.After(b.Created)
+		return out[i].ID > out[j].ID
 	})
 	return out, nil
 }

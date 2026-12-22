@@ -485,6 +485,19 @@ func TestDebloatProtectionAndRollback(t *testing.T) {
 	if res := rollbackLast(t, tc); len(res) != 1 || !res[0].OK {
 		t.Fatalf("appx rollback = %+v", res)
 	}
+
+	// A removal that was cut off: nothing to do while the app is still there,
+	// but an app that Windows removed anyway must stay on the rollback list.
+	cut := &journal.Entry{State: journal.Pending, Error: "time limit", Before: []byte(`{"name":"Microsoft.BingNews","storeId":"9WZDNCRFHVFW"}`)}
+	env := journal.Env{Run: tc.Runner}
+	if err := (appxHandler{}).Revert(tc.Ctx, env, cut); err != nil {
+		t.Fatalf("app still installed: %v", err)
+	}
+	tc.Runner.Responses["ps:Get-AppxPackage"] = core.FakeResponse{}
+	tc.Runner.Responses["winget.exe install --id 9WZDNCRFHVFW*"] = core.FakeResponse{Err: errors.New("offline")}
+	if err := (appxHandler{}).Revert(tc.Ctx, env, cut); err == nil {
+		t.Fatal("a removed app was booked as undone")
+	}
 }
 
 func TestRestorePointCreateRestoresFrequency(t *testing.T) {

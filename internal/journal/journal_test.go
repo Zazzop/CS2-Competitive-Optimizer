@@ -261,7 +261,8 @@ func TestUntrustedRootIsQuarantined(t *testing.T) {
 	planted := filepath.Join(dir, "20990101-000000-aaaaaa.json")
 	_ = os.WriteFile(planted, []byte(`{"id":"20990101-000000-aaaaaa","entries":[]}`), 0o644)
 	old := OwnerTrusted
-	OwnerTrusted = func(string) (bool, error) { return false, nil }
+	// A planted folder can also deny reading its owner.
+	OwnerTrusted = func(string) (bool, error) { return false, errors.New("access denied") }
 	defer func() { OwnerTrusted = old; Quarantined = "" }()
 	st, err := Open(dir, Env{}, true)
 	if err != nil {

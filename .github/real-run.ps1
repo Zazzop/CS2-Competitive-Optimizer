@@ -73,14 +73,20 @@ Run rollback 20261216-100000-abcd --apply --yes
 Assert ($null -eq (Get-ItemProperty "HKLM:\$key").PowerThrottlingOff) 'a retired tweak from an older version was rolled back'
 
 # ------------------------------------------------------------ scheduled task
-$path = '\Microsoft\Windows\Customer Experience Improvement Program\'
-$task = Get-ScheduledTask -TaskPath $path -TaskName Consolidator -ErrorAction SilentlyContinue
-if ($task -and $task.State -ne 'Disabled') {
-    Run system tasks --disable "${path}Consolidator" --apply --yes
-    Assert ((Get-ScheduledTask -TaskPath $path -TaskName Consolidator).State -eq 'Disabled') 'the task was disabled'
-    Run rollback --last --apply --yes
-    Assert ((Get-ScheduledTask -TaskPath $path -TaskName Consolidator).State -ne 'Disabled') 'rollback enabled the task again'
+$task = foreach ($name in @(
+        'Customer Experience Improvement Program\Consolidator', 'Application Experience\PcaPatchDbTask', 'Autochk\Proxy'
+        'DiskDiagnostic\Microsoft-Windows-DiskDiagnosticDataCollector', 'Power Efficiency Diagnostics\AnalyzeSystem'
+        'Application Experience\StartupAppTask', 'Device Information\Device', 'Windows Error Reporting\QueueReporting')) {
+    $folder, $leaf = $name -split '\\'
+    Get-ScheduledTask -TaskPath "\Microsoft\Windows\$folder\" -TaskName $leaf -ErrorAction SilentlyContinue | Where-Object State -ne 'Disabled'
 }
+$task = @($task)[0]
+Assert ($null -ne $task) 'this Windows has a task from the list that is switched on'
+$one = @{ TaskPath = $task.TaskPath; TaskName = $task.TaskName }
+Run system tasks --disable "$($task.TaskPath)$($task.TaskName)" --apply --yes
+Assert ((Get-ScheduledTask @one).State -eq 'Disabled') "the task $($task.TaskName) was disabled"
+Run rollback --last --apply --yes
+Assert ((Get-ScheduledTask @one).State -ne 'Disabled') 'rollback enabled the task again'
 
 # ----------------------------------------------------------------- read-only
 $scan = Run scan --quick --json | Out-String | ConvertFrom-Json
