@@ -133,9 +133,9 @@ type Store struct {
 	// DryRun records nothing and applies nothing (used by --preview paths
 	// that still want to exercise Do).
 	DryRun bool
-	// Unreadable names the session files the last call to Sessions could not
-	// load. Their changes cannot be rolled back, so the user must hear of them.
-	Unreadable []string
+	// Unreadable holds one error per session file that the last call to
+	// Sessions could not load. Their changes cannot be rolled back, so the user must hear of them.
+	Unreadable []error
 }
 
 // Open prepares the journal directory. When lockACL is set (elevated
@@ -165,13 +165,16 @@ func Open(dir string, env Env, lockACL bool) (*Store, error) {
 		return nil, fmt.Errorf("journal dir: %w", err)
 	}
 	// Idempotent: re-applied on every elevated open so the ACL self-heals.
-	// Owner and ACL are set on the whole state root using well-known SIDs
-	// (Administrators, SYSTEM), which works on any display language.
+	// Well-known SIDs (Administrators, SYSTEM) work on any display language.
+	// Only the root gets an ACL of its own; everything below inherits it. An
+	// inheritable grant put on the files themselves (/grant with /T) leaves
+	// them with no access at all, so no later run could read the sessions.
 	if env.Run != nil {
 		ctx := context.Background()
 		_, _ = env.Run.Run(ctx, "icacls.exe", root, "/setowner", "*S-1-5-32-544", "/T", "/C", "/Q")
 		_, _ = env.Run.Run(ctx, "icacls.exe", root, "/inheritance:r",
-			"/grant:r", "*S-1-5-32-544:(OI)(CI)F", "*S-1-5-18:(OI)(CI)F", "/T", "/C", "/Q")
+			"/grant:r", "*S-1-5-32-544:(OI)(CI)F", "*S-1-5-18:(OI)(CI)F", "/Q")
+		_, _ = env.Run.Run(ctx, "icacls.exe", filepath.Join(root, "*"), "/reset", "/T", "/C", "/Q")
 	}
 	return &Store{Dir: dir, Env: env}, nil
 }
@@ -279,7 +282,7 @@ func (s *Store) Sessions() ([]*Session, error) {
 	for _, f := range files {
 		ss, err := s.Load(strings.TrimSuffix(filepath.Base(f), ".json"))
 		if err != nil {
-			s.Unreadable = append(s.Unreadable, f)
+			s.Unreadable = append(s.Unreadable, err)
 			continue
 		}
 		out = append(out, ss)

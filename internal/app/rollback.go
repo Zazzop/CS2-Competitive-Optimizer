@@ -80,11 +80,11 @@ func listSessions(c *cli.Ctx, detail bool) error {
 	})
 }
 
-// warnUnreadable names journal files that exist but cannot be read: without
+// warnUnreadable names the journal files that cannot be read: without
 // this, "nothing to roll back" would hide changes that are still in place.
 func warnUnreadable(c *cli.Ctx, st *journal.Store) {
-	for _, f := range st.Unreadable {
-		c.UI.Warn("rollback file %s is damaged: the changes in it cannot be undone automatically", f)
+	for _, err := range st.Unreadable {
+		c.UI.Warn("a rollback file cannot be read, so its changes cannot be undone automatically: %v", err)
 	}
 }
 

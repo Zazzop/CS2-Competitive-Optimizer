@@ -25,7 +25,7 @@ pending  →  (change applied)  →  applied
 - **Files.** A byte-exact copy goes into `<session>.files\` together with its SHA-256. Restore verifies the hash before writing, so a corrupted or tampered backup is never written back.
 - **Entries that cannot be undone.** Deleted temp files, restore points, SFC/DISM repairs and Winsock/TCP-IP resets have no previous state to restore. Rollback explains what to do by hand, marks the entry `not-reversible` and does not list it again.
 - **Retired changes.** A tweak or task that a newer version no longer offers stays on the restore list, so an old session can always be undone.
-- **Unreadable sessions.** A damaged journal file is named in a warning and skipped. It does not stop the rollback of the others.
+- **Unreadable sessions.** A journal file that is damaged or cannot be opened is named in a warning, with the reason, and skipped. It does not stop the rollback of the others.
 - **Order.** Sessions are undone newest first, by their exact creation time.
 - **Allowlist on restore.** Each change kind has a validator. Registry entries must sit under a key prefix a module has registered. File entries must be CS2/Steam config files (`localconfig.vdf`, `cs2_*.txt/.vcfg`, `autoexec.cfg`, `gamestate_integration_*.cfg`). Firewall rules must carry the `CS2OPT-Block-` prefix, and so on. A tampered journal therefore cannot be used to write arbitrary keys or files.
 

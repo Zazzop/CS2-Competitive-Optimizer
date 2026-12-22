@@ -20,9 +20,10 @@
 - `system mousetest` says what is known about polling rates of 2000 Hz and more, and how to measure it.
 
 ### Fixed
+- **`rollback` could not read its own backups.** Every start as administrator reset the access rights of the backup folder in a way that left the existing files with no access for anyone. From the next start on, older sessions were skipped without a word and `rollback` said there was nothing to undo. The rights are now inherited from the folder, and backups that an older version locked are readable again after one start as administrator.
 - Every external program has a time limit (60 seconds for reading, longer for changes, SFC and DISM). A stuck Windows service no longer freezes the tool.
 - `rollback --all` undoes sessions of the same second in the right order.
-- `rollback` names damaged session files instead of skipping them silently.
+- `rollback` names session files it cannot read instead of skipping them silently.
 - The network check in `scan` starts PowerShell once instead of up to six times.
 - `fps_max`, launch-option, video, HAGS, power-plan and pro-player texts carry measured numbers with their source, or say that there are none. NVIDIA texts name the NVIDIA App, which replaced the Control Panel in May 2026. The driver advice looks at the security fixes in NVIDIA bulletin 5861 (September 2026) instead of the version number alone.
 - GitHub now also runs `optimize`, `rollback`, a scheduled-task change, `scan` and `benchmark compare` for real on a throwaway Windows machine.
